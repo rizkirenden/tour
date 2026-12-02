@@ -52,13 +52,7 @@ class JamaahController extends Controller
         $hotelOptions = Hotel::orderBy('kota')->orderBy('nama_hotel')->get();
         $agents = Agent::orderBy('name')->get();
 
-        return view('jamaahs.create', compact(
-            'produkPakets',
-            'kotaAsals',
-            'diskons',
-            'hotelOptions',
-            'agents'
-        ));
+        return view('jamaahs.create', compact('produkPakets', 'kotaAsals', 'diskons', 'hotelOptions', 'agents'));
     }
 
     public function store(Request $request)
@@ -106,20 +100,13 @@ class JamaahController extends Controller
             'file_visa' => 'nullable|file|mimes:jpeg,png,jpg,pdf|max:2048',
             'file_paspor' => 'nullable|file|mimes:jpeg,png,jpg,pdf|max:2048',
 
-            // ✅ AGENT: harus dari master data agent
-            'agent_name' => [
-                'nullable',
-                'string',
-                'max:100',
-                Rule::exists('agents', 'name')->whereNull('deleted_at'),
-            ],
+            'agent_name' => ['nullable','string','max:100',Rule::exists('agents','name')->whereNull('deleted_at')],
             'fee_agent' => 'nullable|integer|min:0',
 
             'is_pembuatan_passport' => 'nullable|boolean',
             'pendampingan_fee' => 'nullable|integer|min:0',
             'pendampingan_fee_petugas' => 'nullable|integer|min:0',
 
-            // ✅ UPGRADE HOTEL (PER PAX)
             'upgrade_hotels' => 'nullable|array',
             'upgrade_hotels.*.id_hotel' => 'required_with:upgrade_hotels|exists:hotels,id_hotel',
             'upgrade_hotels.*.id_kamar' => 'nullable|exists:kamars,id_kamar',
@@ -130,9 +117,7 @@ class JamaahController extends Controller
 
             'keterangan_diskon' => 'nullable|string',
             'catatan_tambahan' => 'nullable|string'
-        ], [
-            'agent_name.exists' => 'Agent tidak terdaftar di master data.',
-        ]);
+        ], ['agent_name.exists' => 'Agent tidak terdaftar di master data.']);
 
         $validated['fee_agent'] = (int) ($validated['fee_agent'] ?? 0);
         $validated['is_pembuatan_passport'] = (bool) ($validated['is_pembuatan_passport'] ?? false);
@@ -142,22 +127,17 @@ class JamaahController extends Controller
         if (!$validated['is_pembuatan_passport']) {
             $validated['pendampingan_fee_petugas'] = 0;
         }
-
         $validated['status_kawin'] = $validated['status_kawin'] ?? null;
 
         $this->uploadFiles($request, $validated);
 
         try {
             $jamaah = $this->service->create($validated);
-
             return redirect()->route('transaksional.jamaah.index')
                 ->with('success', "Jamaah '{$jamaah->nama_lengkap}' berhasil ditambahkan!");
         } catch (\Exception $e) {
             $this->cleanupFiles($validated);
-
-            return redirect()->back()
-                ->withInput()
-                ->with('error', $e->getMessage());
+            return redirect()->back()->withInput()->with('error', $e->getMessage());
         }
     }
 
@@ -179,21 +159,11 @@ class JamaahController extends Controller
         $selectedKeberangkatan = $jamaah->keberangkatan->map(function ($k) {
             return [
                 'id_produk_keberangkatan' => (int) $k->id,
-                'id_produk_harga_bulanan' => $k->pivot->id_produk_harga_bulanan
-                    ? (int) $k->pivot->id_produk_harga_bulanan
-                    : null,
-                'bulan_keberangkatan'     => $k->pivot->bulan_keberangkatan
-                    ? (int) $k->pivot->bulan_keberangkatan
-                    : (int) $k->bulan,
-                'tahun_keberangkatan'     => $k->pivot->tahun_keberangkatan
-                    ? (int) $k->pivot->tahun_keberangkatan
-                    : (int) $k->tahun,
-                'bulan_harga'             => $k->pivot->bulan_harga
-                    ? (int) $k->pivot->bulan_harga
-                    : (int) $k->bulan,
-                'tahun_harga'             => $k->pivot->tahun_harga
-                    ? (int) $k->pivot->tahun_harga
-                    : (int) $k->tahun,
+                'id_produk_harga_bulanan' => $k->pivot->id_produk_harga_bulanan ? (int) $k->pivot->id_produk_harga_bulanan : null,
+                'bulan_keberangkatan'     => $k->pivot->bulan_keberangkatan ? (int) $k->pivot->bulan_keberangkatan : (int) $k->bulan,
+                'tahun_keberangkatan'     => $k->pivot->tahun_keberangkatan ? (int) $k->pivot->tahun_keberangkatan : (int) $k->tahun,
+                'bulan_harga'             => $k->pivot->bulan_harga ? (int) $k->pivot->bulan_harga : (int) $k->bulan,
+                'tahun_harga'             => $k->pivot->tahun_harga ? (int) $k->pivot->tahun_harga : (int) $k->tahun,
                 'harga'                   => (int) ($k->pivot->harga ?? 0),
             ];
         })->values()->toArray();
@@ -209,14 +179,8 @@ class JamaahController extends Controller
         })->toArray();
 
         return view('jamaahs.edit', compact(
-            'jamaah',
-            'produkPakets',
-            'kotaAsals',
-            'diskons',
-            'hotelOptions',
-            'agents',
-            'selectedKeberangkatan',
-            'selectedUpgradeHotels'
+            'jamaah','produkPakets','kotaAsals','diskons',
+            'hotelOptions','agents','selectedKeberangkatan','selectedUpgradeHotels'
         ));
     }
 
@@ -225,14 +189,14 @@ class JamaahController extends Controller
         $jamaah = $this->service->getById($id);
 
         $validated = $request->validate([
-            'id_keberangkatan' => ['nullable', 'string', 'max:100', Rule::unique('jamaahs', 'id_keberangkatan')->ignore($id, 'id_jamaah')],
+            'id_keberangkatan' => ['nullable','string','max:100',Rule::unique('jamaahs','id_keberangkatan')->ignore($id,'id_jamaah')],
             'id_keluarga' => 'nullable|exists:keluargas,id_keluarga',
             'hubungan_keluarga' => 'nullable|string|max:30',
             'is_kepala_keluarga' => 'nullable|boolean',
             'produk_paket' => 'required|string|max:100|exists:produk_pakets,nama_produk',
             'id_diskon' => 'nullable|exists:diskons,id_diskon',
             'nama_lengkap' => 'required|string|max:100',
-            'nik' => ['nullable', 'string', 'max:20'],
+            'nik' => ['nullable','string','max:20'],
             'nama_ayah' => 'nullable|string|max:100',
             'pekerjaan' => 'nullable|string|max:100',
             'wa' => 'nullable|string|max:20',
@@ -267,28 +231,18 @@ class JamaahController extends Controller
             'file_visa' => 'nullable|file|mimes:jpeg,png,jpg,pdf|max:2048',
             'file_paspor' => 'nullable|file|mimes:jpeg,png,jpg,pdf|max:2048',
 
-            // ✅ AGENT: nilai lama (belum ada di master) tetap boleh,
-            // nilai baru harus terdaftar di master data agent
             'agent_name' => [
-                'nullable',
-                'string',
-                'max:100',
+                'nullable','string','max:100',
                 function ($attribute, $value, $fail) use ($jamaah) {
-                    if (empty($value) || $value === $jamaah->agent_name) {
-                        return;
-                    }
-                    if (!Agent::where('name', $value)->exists()) {
-                        $fail('Agent tidak terdaftar di master data.');
-                    }
+                    if (empty($value) || $value === $jamaah->agent_name) return;
+                    if (!Agent::where('name', $value)->exists()) $fail('Agent tidak terdaftar di master data.');
                 },
             ],
             'fee_agent' => 'nullable|integer|min:0',
-
             'is_pembuatan_passport' => 'nullable|boolean',
             'pendampingan_fee' => 'nullable|integer|min:0',
             'pendampingan_fee_petugas' => 'nullable|integer|min:0',
 
-            // ✅ UPGRADE HOTEL (PER PAX)
             'upgrade_hotels' => 'nullable|array',
             'upgrade_hotels.*.id_hotel' => 'required_with:upgrade_hotels|exists:hotels,id_hotel',
             'upgrade_hotels.*.id_kamar' => 'nullable|exists:kamars,id_kamar',
@@ -309,7 +263,6 @@ class JamaahController extends Controller
         if (!$validated['is_pembuatan_passport']) {
             $validated['pendampingan_fee_petugas'] = 0;
         }
-
         $validated['status_kawin'] = $validated['status_kawin'] ?? null;
 
         $oldFiles = [
@@ -323,33 +276,26 @@ class JamaahController extends Controller
 
         try {
             $jamaah = $this->service->update($id, $validated);
-
             $msg = "Jamaah '{$jamaah->nama_lengkap}' berhasil diperbarui!";
-
             if ($jamaah->sisa_kelebihan_bayar > 0) {
                 $msg .= " ⚠️ Ada kelebihan bayar: {$jamaah->sisa_kelebihan_bayar_formatted} — silakan proses refund di halaman pembayaran.";
             }
-
-            return redirect()->route('transaksional.jamaah.index')
-                ->with('success', $msg);
+            return redirect()->route('transaksional.jamaah.index')->with('success', $msg);
         } catch (\Exception $e) {
-            foreach (['file_ktp_kk', 'file_vaksin', 'file_visa', 'file_paspor'] as $field) {
+            foreach (['file_ktp_kk','file_vaksin','file_visa','file_paspor'] as $field) {
                 if (isset($validated[$field]) && $validated[$field] !== $oldFiles[$field]) {
                     if ($validated[$field] && Storage::disk('public')->exists($validated[$field])) {
                         Storage::disk('public')->delete($validated[$field]);
                     }
                 }
             }
-
-            return redirect()->back()
-                ->withInput()
-                ->with('error', $e->getMessage());
+            return redirect()->back()->withInput()->with('error', $e->getMessage());
         }
     }
 
     private function cleanupFiles(array $validated)
     {
-        foreach (['file_ktp_kk', 'file_vaksin', 'file_visa', 'file_paspor'] as $field) {
+        foreach (['file_ktp_kk','file_vaksin','file_visa','file_paspor'] as $field) {
             if (!empty($validated[$field]) && Storage::disk('public')->exists($validated[$field])) {
                 Storage::disk('public')->delete($validated[$field]);
             }
@@ -358,14 +304,12 @@ class JamaahController extends Controller
 
     private function uploadFiles(Request $request, array &$validated)
     {
-        $fileFields = ['file_ktp_kk', 'file_vaksin', 'file_visa', 'file_paspor'];
-
+        $fileFields = ['file_ktp_kk','file_vaksin','file_visa','file_paspor'];
         foreach ($fileFields as $field) {
             if ($request->hasFile($field)) {
                 $file = $request->file($field);
-                $filename = time() . '_' . str_replace('file_', '', $field) . '.' . $file->getClientOriginalExtension();
-                $path = $file->storeAs('jamaah/dokumen', $filename, 'public');
-                $validated[$field] = $path;
+                $filename = time() . '_' . str_replace('file_','',$field) . '.' . $file->getClientOriginalExtension();
+                $validated[$field] = $file->storeAs('jamaah/dokumen', $filename, 'public');
             }
         }
     }
@@ -378,7 +322,6 @@ class JamaahController extends Controller
             'file_visa' => 'visa',
             'file_paspor' => 'paspor',
         ];
-
         foreach ($fileFields as $field => $suffix) {
             if ($request->hasFile($field)) {
                 if ($jamaah->$field && Storage::disk('public')->exists($jamaah->$field)) {
@@ -386,8 +329,7 @@ class JamaahController extends Controller
                 }
                 $file = $request->file($field);
                 $filename = time() . '_' . $suffix . '.' . $file->getClientOriginalExtension();
-                $path = $file->storeAs('jamaah/dokumen', $filename, 'public');
-                $validated[$field] = $path;
+                $validated[$field] = $file->storeAs('jamaah/dokumen', $filename, 'public');
             }
         }
     }
@@ -395,44 +337,28 @@ class JamaahController extends Controller
     public function destroy($id)
     {
         $jamaah = $this->service->getById($id);
-
-        $files = ['file_ktp_kk', 'file_vaksin', 'file_visa', 'file_paspor'];
-        foreach ($files as $fileField) {
+        foreach (['file_ktp_kk','file_vaksin','file_visa','file_paspor'] as $fileField) {
             if ($jamaah->$fileField && Storage::disk('public')->exists($jamaah->$fileField)) {
                 Storage::disk('public')->delete($jamaah->$fileField);
             }
         }
-
         $nama = $this->service->delete($id);
-
-        return redirect()->route('transaksional.jamaah.index')
-            ->with('success', "Jamaah '{$nama}' berhasil dihapus!");
+        return redirect()->route('transaksional.jamaah.index')->with('success', "Jamaah '{$nama}' berhasil dihapus!");
     }
 
     public function pembayaran($id)
     {
         $jamaah = $this->service->getById($id);
         $metodePembayarans = MetodePembayaran::active()->get();
-
         $jenisPembayarans = JenisPembayaran::query()
             ->where(function ($q) {
-                $q->where('nama', 'not like', '%refund%')
-                  ->where('nama', 'not like', '%pengembalian%');
-            })
-            ->orderBy('nama', 'asc')
-            ->get();
+                $q->where('nama','not like','%refund%')->where('nama','not like','%pengembalian%');
+            })->orderBy('nama','asc')->get();
 
-        $transaksis = TransaksiPembayaran::with(['metodePembayaran', 'jenisPembayaran', 'jenisTransaksi'])
-            ->where('id_jamaah', $id)
-            ->orderBy('created_at', 'asc')
-            ->get();
+        $transaksis = TransaksiPembayaran::with(['metodePembayaran','jenisPembayaran','jenisTransaksi'])
+            ->where('id_jamaah',$id)->orderBy('created_at','asc')->get();
 
-        return view('jamaahs.pembayaran', compact(
-            'jamaah',
-            'metodePembayarans',
-            'jenisPembayarans',
-            'transaksis'
-        ));
+        return view('jamaahs.pembayaran', compact('jamaah','metodePembayarans','jenisPembayarans','transaksis'));
     }
 
     public function bayar(Request $request, $id)
@@ -455,21 +381,16 @@ class JamaahController extends Controller
         $jumlahBayar     = $validated['jumlah_bayar'];
         $jenisPembayaran = JenisPembayaran::find($validated['id_jenis_pembayaran']);
         $kode            = $jenisPembayaran->kode;
-
-        $sisaSaatIni = max(0, $totalTagihan - $totalDibayar);
+        $sisaSaatIni     = max(0, $totalTagihan - $totalDibayar);
 
         if ($kode === 'LUNAS' && $jumlahBayar < $sisaSaatIni) {
-            return redirect()->back()
-                ->with('error', 'Jumlah bayar untuk pelunasan harus sebesar sisa tagihan: Rp ' . number_format($sisaSaatIni, 0, ',', '.'));
+            return redirect()->back()->with('error','Jumlah bayar untuk pelunasan harus sebesar sisa tagihan: Rp ' . number_format($sisaSaatIni,0,',','.'));
         }
-
         if ($kode === 'REFUND') {
-            return redirect()->back()
-                ->with('error', 'Refund tidak bisa dilakukan lewat form pembayaran. Gunakan tombol "Proses Refund".');
+            return redirect()->back()->with('error','Refund tidak bisa dilakukan lewat form pembayaran. Gunakan tombol "Proses Refund".');
         }
-
         if ($jumlahBayar > $sisaSaatIni) {
-            return redirect()->back()->with('error', 'Jumlah bayar melebihi sisa tagihan!');
+            return redirect()->back()->with('error','Jumlah bayar melebihi sisa tagihan!');
         }
 
         $buktiPath = null;
@@ -480,28 +401,23 @@ class JamaahController extends Controller
         }
 
         TransaksiPembayaran::create([
-            'id_jamaah'             => $id,
-            'id_metode_pembayaran'  => $validated['id_metode_pembayaran'],
-            'id_jenis_transaksi'    => null,
-            'id_jenis_pembayaran'   => $jenisPembayaran->id_jenis_pembayaran,
-            'tanggal_transaksi'     => $validated['tanggal_transaksi'],
-            'jumlah_bayar'          => $jumlahBayar,
-            'jenis_mutasi'          => 'masuk',
-            'bukti_pembayaran'      => $buktiPath,
-            'keterangan'            => $validated['keterangan'],
-            'created_by'            => Auth::user()->name ?? 'System',
+            'id_jamaah'            => $id,
+            'id_metode_pembayaran' => $validated['id_metode_pembayaran'],
+            'id_jenis_transaksi'   => null,
+            'id_jenis_pembayaran'  => $jenisPembayaran->id_jenis_pembayaran,
+            'tanggal_transaksi'    => $validated['tanggal_transaksi'],
+            'jumlah_bayar'         => $jumlahBayar,
+            'jenis_mutasi'         => 'masuk',
+            'bukti_pembayaran'     => $buktiPath,
+            'keterangan'           => $validated['keterangan'],
+            'created_by'           => Auth::user()->name ?? 'System',
         ]);
 
         $totalDibayarBaru = $totalDibayar + $jumlahBayar;
         $sisaTagihanBaru  = max(0, $totalTagihan - $totalDibayarBaru);
         $totalRefund      = (int) ($jamaah->total_refund ?? 0);
         $kelebihanBaru    = max(0, $totalDibayarBaru - $totalTagihan);
-
-        if ($sisaTagihanBaru <= 0) {
-            $status = 'Lunas';
-        } else {
-            $status = $this->mapJenisPembayaranToStatus($kode);
-        }
+        $status           = $sisaTagihanBaru <= 0 ? 'Lunas' : $this->mapJenisPembayaranToStatus($kode);
 
         $jamaah->update([
             'total_dibayar'         => $totalDibayarBaru,
@@ -516,7 +432,7 @@ class JamaahController extends Controller
         }
 
         return redirect()->route('transaksional.jamaah.pembayaran', $id)
-            ->with('success', "Pembayaran {$jenisPembayaran->nama} sebesar Rp " . number_format($jumlahBayar, 0, ',', '.') . " berhasil!");
+            ->with('success', "Pembayaran {$jenisPembayaran->nama} sebesar Rp " . number_format($jumlahBayar,0,',','.') . " berhasil!");
     }
 
     public function prosesRefund(Request $request, $id)
@@ -536,8 +452,7 @@ class JamaahController extends Controller
         $jamaah = $this->service->getById($id);
 
         if ($validated['jumlah_refund'] > (int) $jamaah->sisa_kelebihan_bayar) {
-            return redirect()->back()
-                ->with('error', 'Jumlah refund melebihi sisa kelebihan bayar (maks: ' . $jamaah->sisa_kelebihan_bayar_formatted . ').');
+            return redirect()->back()->with('error','Jumlah refund melebihi sisa kelebihan bayar (maks: ' . $jamaah->sisa_kelebihan_bayar_formatted . ').');
         }
 
         $buktiPath = null;
@@ -550,33 +465,23 @@ class JamaahController extends Controller
         try {
             $validated['bukti_pembayaran'] = $buktiPath;
             $this->service->prosesRefund($id, $validated);
-
             return redirect()->route('transaksional.jamaah.pembayaran', $id)
-                ->with('success', 'Refund sebesar Rp ' . number_format($validated['jumlah_refund'], 0, ',', '.') . ' berhasil diproses!');
+                ->with('success','Refund sebesar Rp ' . number_format($validated['jumlah_refund'],0,',','.') . ' berhasil diproses!');
         } catch (\Exception $e) {
-            if ($buktiPath && Storage::disk('public')->exists($buktiPath)) {
-                Storage::disk('public')->delete($buktiPath);
-            }
-            return redirect()->back()
-                ->withInput()
-                ->with('error', 'Gagal memproses refund: ' . $e->getMessage());
+            if ($buktiPath && Storage::disk('public')->exists($buktiPath)) Storage::disk('public')->delete($buktiPath);
+            return redirect()->back()->withInput()->with('error','Gagal memproses refund: ' . $e->getMessage());
         }
     }
 
     public function hapusBukti($id)
     {
         $transaksi = TransaksiPembayaran::findOrFail($id);
-
         if ($transaksi->bukti_pembayaran && Storage::disk('public')->exists($transaksi->bukti_pembayaran)) {
             Storage::disk('public')->delete($transaksi->bukti_pembayaran);
             $transaksi->update(['bukti_pembayaran' => null]);
-
-            return redirect()->back()
-                ->with('success', 'Bukti pembayaran berhasil dihapus!');
+            return redirect()->back()->with('success','Bukti pembayaran berhasil dihapus!');
         }
-
-        return redirect()->back()
-            ->with('error', 'Bukti pembayaran tidak ditemukan!');
+        return redirect()->back()->with('error','Bukti pembayaran tidak ditemukan!');
     }
 
     public function hapusTransaksi($id)
@@ -588,44 +493,32 @@ class JamaahController extends Controller
         if ($transaksi->bukti_pembayaran && Storage::disk('public')->exists($transaksi->bukti_pembayaran)) {
             Storage::disk('public')->delete($transaksi->bukti_pembayaran);
         }
-
         $transaksi->delete();
 
         $jamaah = $this->service->getById($jamaahId);
         $totalTagihan = $jamaah->total_tagihan_setelah_diskon;
 
-        $totalDibayarBaru = TransaksiPembayaran::where('id_jamaah', $jamaahId)
-            ->where('jenis_mutasi', 'masuk')
-            ->sum('jumlah_bayar');
-        $totalRefundBaru  = TransaksiPembayaran::where('id_jamaah', $jamaahId)
-            ->where('jenis_mutasi', 'keluar')
-            ->sum('jumlah_bayar');
+        $totalDibayarBaru = TransaksiPembayaran::where('id_jamaah',$jamaahId)->where('jenis_mutasi','masuk')->sum('jumlah_bayar');
+        $totalRefundBaru  = TransaksiPembayaran::where('id_jamaah',$jamaahId)->where('jenis_mutasi','keluar')->sum('jumlah_bayar');
 
         $sisaTagihanBaru = max(0, $totalTagihan - $totalDibayarBaru);
         $kelebihanBaru   = max(0, $totalDibayarBaru - $totalTagihan);
 
         $lastTransaksi = TransaksiPembayaran::with('jenisPembayaran')
-            ->where('id_jamaah', $jamaahId)
-            ->where('jenis_mutasi', 'masuk')
-            ->orderBy('created_at', 'desc')
-            ->first();
-
+            ->where('id_jamaah',$jamaahId)->where('jenis_mutasi','masuk')
+            ->orderBy('created_at','desc')->first();
         $lastKode = $lastTransaksi->jenisPembayaran->kode ?? null;
 
-        if ($sisaTagihanBaru <= 0) {
-            $status = 'Lunas';
-        } elseif ($totalDibayarBaru == 0) {
-            $status = 'Belum Bayar';
-        } else {
-            $status = $this->mapJenisPembayaranToStatus($lastKode);
-        }
+        if ($sisaTagihanBaru <= 0) $status = 'Lunas';
+        elseif ($totalDibayarBaru == 0) $status = 'Belum Bayar';
+        else $status = $this->mapJenisPembayaranToStatus($lastKode);
 
         $jamaah->update([
-            'total_dibayar'          => $totalDibayarBaru,
-            'sisa_tagihan'           => $sisaTagihanBaru,
-            'status_pembayaran'      => $status,
-            'total_refund'           => $totalRefundBaru,
-            'sisa_kelebihan_bayar'   => max(0, $kelebihanBaru - $totalRefundBaru),
+            'total_dibayar'         => $totalDibayarBaru,
+            'sisa_tagihan'          => $sisaTagihanBaru,
+            'status_pembayaran'     => $status,
+            'total_refund'          => $totalRefundBaru,
+            'sisa_kelebihan_bayar'  => max(0, $kelebihanBaru - $totalRefundBaru),
         ]);
 
         if ($jamaah->id_keluarga) {
@@ -634,9 +527,7 @@ class JamaahController extends Controller
         }
 
         $msg = $isRefund ? 'Transaksi refund berhasil dihapus!' : 'Transaksi pembayaran berhasil dihapus!';
-
-        return redirect()->route('transaksional.jamaah.pembayaran', $jamaahId)
-            ->with('success', $msg);
+        return redirect()->route('transaksional.jamaah.pembayaran', $jamaahId)->with('success', $msg);
     }
 
     private function mapJenisPembayaranToStatus(?string $kode): string
@@ -652,16 +543,10 @@ class JamaahController extends Controller
     public function cetakPdfRiwayat($id)
     {
         set_time_limit(300);
-
         try {
             $jamaah = $this->service->getByIdWithRelations($id);
-
-            $transaksis = TransaksiPembayaran::with(['metodePembayaran', 'jenisPembayaran', 'jenisTransaksi'])
-                ->where('id_jamaah', $id)
-                ->orderBy('created_at', 'desc')
-                ->limit(100)
-                ->get()
-                ->reverse();
+            $transaksis = TransaksiPembayaran::with(['metodePembayaran','jenisPembayaran','jenisTransaksi'])
+                ->where('id_jamaah',$id)->orderBy('created_at','desc')->limit(100)->get()->reverse();
 
             foreach ($transaksis as $transaksi) {
                 if ($transaksi->bukti_pembayaran) {
@@ -671,7 +556,7 @@ class JamaahController extends Controller
                         if ($fileSize < 500000) {
                             $extension = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION));
                             $mimeType = mime_content_type($fullPath);
-                            if (in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'])) {
+                            if (in_array($extension, ['jpg','jpeg','png','gif','webp','bmp'])) {
                                 $imageData = base64_encode(file_get_contents($fullPath));
                                 $transaksi->bukti_base64 = 'data:' . $mimeType . ';base64,' . $imageData;
                                 $transaksi->bukti_exists = true;
@@ -698,172 +583,67 @@ class JamaahController extends Controller
             }
 
             $ttdData = $this->loadDokumenTTD();
-
             $data = [
-                'jamaah'          => $jamaah,
-                'transaksis'      => $transaksis,
+                'jamaah' => $jamaah,
+                'transaksis' => $transaksis,
                 'total_transaksi' => $transaksis->sum('jumlah_bayar'),
-                'tanggal_cetak'   => now()->format('d/m/Y H:i:s'),
-                'dicetak_oleh'    => Auth::user()->name ?? 'System',
-                'logoBase64'      => $this->loadDokumenBase64('logo'),
-                'ttdBase64'       => $ttdData['base64'],
-                'ttdNama'         => $ttdData['nama'],
-                'ttdJabatan'      => $ttdData['jabatan'],
-                'capBase64'       => $this->loadDokumenBase64('cap'),
+                'tanggal_cetak' => now()->format('d/m/Y H:i:s'),
+                'dicetak_oleh' => Auth::user()->name ?? 'System',
+                'logoBase64' => $this->loadDokumenBase64('logo'),
+                'ttdBase64' => $ttdData['base64'],
+                'ttdNama' => $ttdData['nama'],
+                'ttdJabatan' => $ttdData['jabatan'],
+                'capBase64' => $this->loadDokumenBase64('cap'),
             ];
 
             $pdf = Pdf::loadView('jamaahs.pdf-riwayat', $data);
-            $pdf->setPaper('A4', 'portrait');
-
+            $pdf->setPaper('A4','portrait');
             $pdf->setOptions([
-                'defaultFont' => 'sans-serif',
-                'isHtml5ParserEnabled' => true,
-                'isRemoteEnabled' => false,
-                'isPhpEnabled' => false,
-                'dpi' => 96,
-                'isFontSubsettingEnabled' => false,
-                'isJavascriptEnabled' => false,
+                'defaultFont' => 'sans-serif','isHtml5ParserEnabled' => true,'isRemoteEnabled' => false,
+                'isPhpEnabled' => false,'dpi' => 96,'isFontSubsettingEnabled' => false,'isJavascriptEnabled' => false,
             ]);
-
             return $pdf->download('Riwayat_Pembayaran_' . $jamaah->nama_lengkap . '_' . date('Ymd_His') . '.pdf');
         } catch (\Exception $e) {
-            return back()->with('error', 'Gagal generate PDF: ' . $e->getMessage());
+            return back()->with('error','Gagal generate PDF: ' . $e->getMessage());
         }
     }
 
     private function loadDokumenBase64($jenis)
     {
-        $dokumen = \App\Models\DokumenPerusahaan::where('jenis', $jenis)->first();
-
+        $dokumen = \App\Models\DokumenPerusahaan::where('jenis',$jenis)->first();
         if (!$dokumen || !$dokumen->path) {
             if ($jenis == 'logo') {
                 $fallbackPath = public_path('assets/logo.PNG');
                 if (file_exists($fallbackPath) && filesize($fallbackPath) < 500000) {
-                    $data = file_get_contents($fallbackPath);
-                    return 'data:image/png;base64,' . base64_encode($data);
+                    return 'data:image/png;base64,' . base64_encode(file_get_contents($fallbackPath));
                 }
             }
             return null;
         }
-
         $fullPath = storage_path('app/public/' . $dokumen->path);
-        if (!file_exists($fullPath)) {
-            return null;
-        }
-
-        $data = file_get_contents($fullPath);
+        if (!file_exists($fullPath)) return null;
         $finfo = finfo_open(FILEINFO_MIME_TYPE);
         $mimeType = finfo_file($finfo, $fullPath);
         finfo_close($finfo);
-
-        return 'data:' . $mimeType . ';base64,' . base64_encode($data);
+        return 'data:' . $mimeType . ';base64,' . base64_encode(file_get_contents($fullPath));
     }
 
     private function loadDokumenTTD()
     {
-        $dokumen = \App\Models\DokumenPerusahaan::where('jenis', 'ttd')->first();
-
-        if (!$dokumen || !$dokumen->path) {
-            return ['base64' => null, 'nama' => null, 'jabatan' => null];
-        }
-
+        $dokumen = \App\Models\DokumenPerusahaan::where('jenis','ttd')->first();
+        if (!$dokumen || !$dokumen->path) return ['base64'=>null,'nama'=>null,'jabatan'=>null];
         $fullPath = storage_path('app/public/' . $dokumen->path);
         if (!file_exists($fullPath)) {
-            return [
-                'base64' => null,
-                'nama' => $dokumen->nama_penandatangan,
-                'jabatan' => $dokumen->jabatan,
-            ];
+            return ['base64'=>null,'nama'=>$dokumen->nama_penandatangan,'jabatan'=>$dokumen->jabatan];
         }
-
-        $data = file_get_contents($fullPath);
         $finfo = finfo_open(FILEINFO_MIME_TYPE);
         $mimeType = finfo_file($finfo, $fullPath);
         finfo_close($finfo);
-
         return [
-            'base64' => 'data:' . $mimeType . ';base64,' . base64_encode($data),
+            'base64' => 'data:' . $mimeType . ';base64,' . base64_encode(file_get_contents($fullPath)),
             'nama' => $dokumen->nama_penandatangan,
             'jabatan' => $dokumen->jabatan,
         ];
-    }
-
-    public function getHargaProdukByBulan(Request $request)
-    {
-        $request->validate([
-            'produk_paket' => 'required|string|exists:produk_pakets,nama_produk',
-            'bulan' => 'required|integer|min:1|max:12',
-            'tahun' => 'required|integer|min:2000',
-        ]);
-
-        $produk = ProdukPaket::where('nama_produk', $request->produk_paket)->first();
-        if (!$produk) {
-            return response()->json(['error' => 'Produk tidak ditemukan'], 404);
-        }
-
-        $harga = ProdukHargaBulanan::where('produk_paket_id', $produk->id_produk)
-            ->where('bulan', $request->bulan)
-            ->where('tahun', $request->tahun)
-            ->where('is_active', true)
-            ->first();
-
-        if ($harga) {
-            return response()->json([
-                'success' => true,
-                'harga' => $harga->harga,
-                'harga_formatted' => $harga->harga_formatted,
-                'flyer' => $harga->flyer_url,
-                'bulan_formatted' => $harga->bulan_formatted,
-                'tahun' => $harga->tahun,
-                'kuota' => $harga->kuota,
-                'kuota_formatted' => $harga->kuota_formatted,
-                'kuota_terpakai' => $harga->terpakai,
-                'kuota_sisa' => $harga->sisa_kuota,
-                'is_full' => $harga->is_full,
-            ]);
-        }
-
-        $hargaDefault = $produk->hargaBulanan()->active()->first();
-        if ($hargaDefault) {
-            return response()->json([
-                'success' => true,
-                'harga' => $hargaDefault->harga,
-                'harga_formatted' => $hargaDefault->harga_formatted,
-                'flyer' => $hargaDefault->flyer_url,
-                'bulan_formatted' => $hargaDefault->bulan_formatted,
-                'tahun' => $hargaDefault->tahun,
-                'kuota' => $hargaDefault->kuota,
-                'kuota_formatted' => $hargaDefault->kuota_formatted,
-                'kuota_terpakai' => $hargaDefault->terpakai,
-                'kuota_sisa' => $hargaDefault->sisa_kuota,
-                'is_full' => $hargaDefault->is_full,
-                'warning' => 'Harga untuk bulan/tahun yang dipilih tidak tersedia, menggunakan harga default'
-            ]);
-        }
-
-        return response()->json([
-            'success' => false,
-            'error' => 'Tidak ada harga yang tersedia untuk produk ini'
-        ], 404);
-    }
-
-    public function getKeberangkatanByProduk(Request $request)
-    {
-        $request->validate([
-            'produk_paket' => 'required|string|exists:produk_pakets,nama_produk',
-            'exclude_jamaah_id' => 'nullable|integer',
-        ]);
-
-        $data = $this->service->getKeberangkatanByProduk(
-            $request->produk_paket,
-            $request->exclude_jamaah_id
-        );
-
-        return response()->json([
-            'success' => true,
-            'keberangkatan' => $data['keberangkatan'],
-            'harga_bulanan' => $data['harga_bulanan'],
-        ]);
     }
 
     public function checkKuota(Request $request)
@@ -874,44 +654,31 @@ class JamaahController extends Controller
         ]);
 
         $harga = ProdukHargaBulanan::find($request->id_produk_harga_bulanan);
-        if (!$harga) {
-            return response()->json(['success' => false, 'error' => 'Data tidak ditemukan']);
-        }
+        if (!$harga) return response()->json(['success' => false,'error' => 'Data tidak ditemukan']);
 
-        $query = DB::table('jamaah_keberangkatans')
-            ->where('id_produk_harga_bulanan', $harga->id);
-
-        if ($request->exclude_jamaah_id) {
-            $query->where('id_jamaah', '!=', $request->exclude_jamaah_id);
-        }
+        $query = DB::table('jamaah_keberangkatans')->where('id_produk_harga_bulanan', $harga->id);
+        if ($request->exclude_jamaah_id) $query->where('id_jamaah','!=',$request->exclude_jamaah_id);
 
         $terpakai = $query->count();
         $sisa = $harga->kuota > 0 ? max(0, $harga->kuota - $terpakai) : -1;
         $isFull = $harga->kuota > 0 && $terpakai >= $harga->kuota;
 
         return response()->json([
-            'success' => true,
-            'kuota' => $harga->kuota,
-            'terpakai' => $terpakai,
-            'sisa' => $sisa,
-            'is_full' => $isFull,
-            'is_unlimited' => $harga->kuota <= 0,
+            'success' => true,'kuota' => $harga->kuota,'terpakai' => $terpakai,
+            'sisa' => $sisa,'is_full' => $isFull,'is_unlimited' => $harga->kuota <= 0,
         ]);
     }
 
     public function getKamarsByHotel($idHotel)
     {
         $hotel = Hotel::findOrFail($idHotel);
-        $kamars = Kamar::where('id_hotel', $idHotel)->orderBy('tipe_kamar')->get();
+        $kamars = Kamar::where('id_hotel',$idHotel)->orderBy('tipe_kamar')->get();
 
         if ($kamars->isEmpty()) {
             return response()->json([
                 'html' => '<p class="text-sm text-gray-400 col-span-2 text-center py-3">Hotel ini belum memiliki data kamar.</p>',
                 'count' => 0,
-                'hotel' => [
-                    'nama' => $hotel->nama_hotel,
-                    'kota' => $hotel->kota,
-                ],
+                'hotel' => ['nama' => $hotel->nama_hotel,'kota' => $hotel->kota],
             ]);
         }
 
@@ -920,71 +687,42 @@ class JamaahController extends Controller
             $kamarId        = $kamar->id_kamar ?? $kamar->id;
             $tipeKamar      = e($kamar->tipe_kamar);
             $harga          = (int) ($kamar->harga ?? 0);
-            $hargaFormatted = 'Rp ' . number_format($harga, 0, ',', '.');
+            $hargaFormatted = 'Rp ' . number_format($harga,0,',','.');
 
             $html .= '<div class="kamar-item bg-white border border-gray-200 rounded-lg p-2">'
                 . '<label class="flex items-start gap-2 cursor-pointer">'
-                . '<input type="checkbox" '
-                . 'class="kamar-checkbox w-4 h-4 text-orange-500 border-gray-300 rounded focus:ring-orange-500 mt-0.5" '
-                . 'value="' . $kamarId . '" '
-                . 'data-tipe="' . $tipeKamar . '" '
-                . 'data-harga="' . $harga . '">'
-                . '<div class="flex-1">'
-                . '<div class="flex items-center justify-between">'
-                . '<p class="text-xs font-medium text-gray-700">' . $tipeKamar . '</p>'
-                . '<p class="text-xs font-bold text-orange-600">' . $hargaFormatted . ' / pax</p>'
-                . '</div>'
+                . '<input type="checkbox" class="kamar-checkbox w-4 h-4 text-orange-500 border-gray-300 rounded focus:ring-orange-500 mt-0.5" '
+                . 'value="'.$kamarId.'" data-tipe="'.$tipeKamar.'" data-harga="'.$harga.'">'
+                . '<div class="flex-1"><div class="flex items-center justify-between">'
+                . '<p class="text-xs font-medium text-gray-700">'.$tipeKamar.'</p>'
+                . '<p class="text-xs font-bold text-orange-600">'.$hargaFormatted.' / pax</p></div>'
                 . '<div class="grid grid-cols-2 gap-1 mt-1">'
-                . '<div>'
-                . '<label class="block text-[10px] text-gray-500">Jumlah Pax</label>'
-                . '<input type="number" '
-                . 'class="kamar-jumlah-pax w-full px-1.5 py-1 border border-gray-200 rounded text-xs bg-gray-50" '
-                . 'value="1" min="1" readonly>'
-                . '</div>'
-                . '<div>'
-                . '<label class="block text-[10px] text-gray-500">Harga/Pax</label>'
-                . '<input type="text" '
-                . 'class="kamar-harga-pax w-full px-1.5 py-1 border border-gray-200 rounded text-xs disabled:opacity-50 disabled:bg-gray-50" '
-                . 'value="' . $hargaFormatted . '" '
-                . 'oninput="formatRupiahKamar(this)" '
-                . 'onblur="formatRupiahKamar(this)" disabled>'
-                . '</div>'
+                . '<div><label class="block text-[10px] text-gray-500">Jumlah Pax</label>'
+                . '<input type="number" class="kamar-jumlah-pax w-full px-1.5 py-1 border border-gray-200 rounded text-xs bg-gray-50" value="1" min="1" readonly></div>'
+                . '<div><label class="block text-[10px] text-gray-500">Harga/Pax</label>'
+                . '<input type="text" class="kamar-harga-pax w-full px-1.5 py-1 border border-gray-200 rounded text-xs disabled:opacity-50 disabled:bg-gray-50" '
+                . 'value="'.$hargaFormatted.'" oninput="formatRupiahKamar(this)" onblur="formatRupiahKamar(this)" disabled></div>'
                 . '</div>'
                 . '<div class="mt-1 text-[10px] text-orange-600 text-right">'
-                . 'Subtotal: <span class="font-bold subtotal-value">' . $hargaFormatted . '</span>'
-                . '</div>'
-                . '</div>'
-                . '</label>'
-                . '</div>';
+                . 'Subtotal: <span class="font-bold subtotal-value">'.$hargaFormatted.'</span></div>'
+                . '</div></label></div>';
         }
 
         return response()->json([
-            'html' => $html,
-            'count' => $kamars->count(),
-            'hotel' => [
-                'nama' => $hotel->nama_hotel,
-                'kota' => $hotel->kota,
-            ],
+            'html' => $html,'count' => $kamars->count(),
+            'hotel' => ['nama' => $hotel->nama_hotel,'kota' => $hotel->kota],
         ]);
     }
 
     public function cetakPdfRekomendasiPassport($id)
     {
         set_time_limit(300);
-
         try {
             $jamaah = $this->service->getByIdWithRelations($id);
+            $keberangkatan = $jamaah->keberangkatan->sortBy(['pivot.tahun_keberangkatan','pivot.bulan_keberangkatan'])->first();
 
-            $keberangkatan = $jamaah->keberangkatan->sortBy([
-                'pivot.tahun_keberangkatan',
-                'pivot.bulan_keberangkatan',
-            ])->first();
-
-            $bulanNama = [
-                1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
-                5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
-                9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'
-            ];
+            $bulanNama = [1=>'Januari',2=>'Februari',3=>'Maret',4=>'April',5=>'Mei',6=>'Juni',
+                7=>'Juli',8=>'Agustus',9=>'September',10=>'Oktober',11=>'November',12=>'Desember'];
 
             $bulanKeberangkatan = '-';
             $tahunKeberangkatan = '-';
@@ -996,58 +734,106 @@ class JamaahController extends Controller
                 $tahunKeberangkatan = $jamaah->tahun_keberangkatan;
             }
 
-            $headerBase64 = $this->loadFileBase64(public_path('assets/header.png'));
-            $footer1Base64 = $this->loadFileBase64(public_path('assets/footer1.png'));
-            $footer2Base64 = $this->loadFileBase64(public_path('assets/footer2.png'));
-
             $data = [
-                'jamaah'              => $jamaah,
-                'bulanKeberangkatan'  => $bulanKeberangkatan,
-                'tahunKeberangkatan'  => $tahunKeberangkatan,
-                'tanggal_cetak'       => now()->format('d/m/Y'),
-                'dicetak_oleh'        => Auth::user()->name ?? 'System',
-                'logoBase64'          => $this->loadDokumenBase64('logo'),
-                'headerBase64'        => $headerBase64,
-                'ttdBase64'           => $this->loadDokumenBase64('ttd'),
-                'capBase64'           => $this->loadDokumenBase64('cap'),
-                'footer1Base64'       => $footer1Base64,
-                'footer2Base64'       => $footer2Base64,
+                'jamaah' => $jamaah,
+                'bulanKeberangkatan' => $bulanKeberangkatan,
+                'tahunKeberangkatan' => $tahunKeberangkatan,
+                'tanggal_cetak' => now()->format('d/m/Y'),
+                'dicetak_oleh' => Auth::user()->name ?? 'System',
+                'logoBase64' => $this->loadDokumenBase64('logo'),
+                'headerBase64' => $this->loadFileBase64(public_path('assets/header.png')),
+                'ttdBase64' => $this->loadDokumenBase64('ttd'),
+                'capBase64' => $this->loadDokumenBase64('cap'),
+                'footer1Base64' => $this->loadFileBase64(public_path('assets/footer1.png')),
+                'footer2Base64' => $this->loadFileBase64(public_path('assets/footer2.png')),
             ];
 
             $pdf = Pdf::loadView('jamaahs.pdf-rekomendasi-passport', $data);
-            $pdf->setPaper('A4', 'portrait');
-
+            $pdf->setPaper('A4','portrait');
             $pdf->setOptions([
-                'defaultFont' => 'sans-serif',
-                'isHtml5ParserEnabled' => true,
-                'isRemoteEnabled' => false,
-                'isPhpEnabled' => false,
-                'dpi' => 96,
-                'isFontSubsettingEnabled' => false,
-                'isJavascriptEnabled' => false,
+                'defaultFont' => 'sans-serif','isHtml5ParserEnabled' => true,'isRemoteEnabled' => false,
+                'isPhpEnabled' => false,'dpi' => 96,'isFontSubsettingEnabled' => false,'isJavascriptEnabled' => false,
             ]);
-
-            return $pdf->download(
-                'Surat_Rekomendasi_Passport_' . str_replace(' ', '_', $jamaah->nama_lengkap)
-                . '_' . date('Ymd_His') . '.pdf'
-            );
+            return $pdf->download('Surat_Rekomendasi_Passport_' . str_replace(' ','_',$jamaah->nama_lengkap) . '_' . date('Ymd_His') . '.pdf');
         } catch (\Exception $e) {
             \Log::error('PDF Rekomendasi Passport Error: ' . $e->getMessage());
-            return back()->with('error', 'Gagal generate PDF: ' . $e->getMessage());
+            return back()->with('error','Gagal generate PDF: ' . $e->getMessage());
         }
     }
 
     private function loadFileBase64($path)
     {
-        if (!file_exists($path)) {
-            \Log::warning('File not found: ' . $path);
-            return null;
-        }
-        if (filesize($path) > 2000000) {
-            \Log::warning('File too large: ' . $path);
-            return null;
-        }
+        if (!file_exists($path)) { \Log::warning('File not found: ' . $path); return null; }
+        if (filesize($path) > 2000000) { \Log::warning('File too large: ' . $path); return null; }
         $mime = mime_content_type($path);
         return 'data:' . $mime . ';base64,' . base64_encode(file_get_contents($path));
+    }
+
+    // ==========================================
+    // FLOW: Produk -> Bulan -> Periode Harga -> Kota -> Harga
+    // ==========================================
+
+    public function flowProduk()
+    {
+        return response()->json([
+            'success' => true,
+            'data' => $this->service->flowGetProduk(),
+        ]);
+    }
+
+    public function flowBulan(Request $request)
+    {
+        $request->validate([
+            'produk_paket' => 'required|string|exists:produk_pakets,nama_produk',
+        ]);
+        return response()->json([
+            'success' => true,
+            'data' => $this->service->flowGetBulan($request->produk_paket),
+        ]);
+    }
+
+    public function flowPeriodeHarga(Request $request)
+    {
+        $request->validate([
+            'keberangkatan_id' => 'required|integer|exists:produk_keberangkatans,id',
+        ]);
+        return response()->json([
+            'success' => true,
+            'data' => $this->service->flowGetPeriodeHarga((int) $request->keberangkatan_id),
+        ]);
+    }
+
+    public function flowKota(Request $request)
+    {
+        $request->validate([
+            'keberangkatan_id' => 'required|integer|exists:produk_keberangkatans,id',
+            'bulan_harga'      => 'nullable|integer|min:1|max:12',
+            'tahun_harga'      => 'nullable|integer|min:2000',
+        ]);
+        return response()->json([
+            'success' => true,
+            'data' => $this->service->flowGetKota(
+                (int) $request->keberangkatan_id,
+                $request->bulan_harga ? (int) $request->bulan_harga : null,
+                $request->tahun_harga ? (int) $request->tahun_harga : null
+            ),
+        ]);
+    }
+
+    public function flowHarga(Request $request)
+    {
+        $request->validate([
+            'keberangkatan_id' => 'required|integer|exists:produk_keberangkatans,id',
+            'kota_asal_id'     => 'required|integer|exists:kota_asals,id_kota',
+            'bulan_harga'      => 'nullable|integer|min:1|max:12',
+            'tahun_harga'      => 'nullable|integer|min:2000',
+        ]);
+        $result = $this->service->flowGetHarga(
+            (int) $request->keberangkatan_id,
+            (int) $request->kota_asal_id,
+            $request->bulan_harga ? (int) $request->bulan_harga : null,
+            $request->tahun_harga ? (int) $request->tahun_harga : null
+        );
+        return response()->json($result, ($result['success'] ?? false) ? 200 : 404);
     }
 }

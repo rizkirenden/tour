@@ -2,9 +2,9 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
 
 class ProdukHargaBulanan extends Model
 {
@@ -14,6 +14,8 @@ class ProdukHargaBulanan extends Model
 
     protected $fillable = [
         'produk_paket_id',
+        'keberangkatan_id',
+        'kota_asal_id',
         'bulan',
         'tahun',
         'harga',
@@ -30,151 +32,56 @@ class ProdukHargaBulanan extends Model
         'is_active' => 'boolean',
     ];
 
-    // ============================================
-    // RELASI
-    // ============================================
     public function produkPaket()
     {
         return $this->belongsTo(ProdukPaket::class, 'produk_paket_id', 'id_produk');
     }
 
-    // ============================================
-    // ACCESSOR — BULAN
-    // ============================================
-    public function getBulanFormattedAttribute()
+    public function keberangkatan()
     {
-        $namaBulan = [
-            1 => 'Januari', 2 => 'Februari', 3 => 'Maret',
-            4 => 'April', 5 => 'Mei', 6 => 'Juni',
-            7 => 'Juli', 8 => 'Agustus', 9 => 'September',
-            10 => 'Oktober', 11 => 'November', 12 => 'Desember'
-        ];
-        return $namaBulan[$this->bulan] ?? $this->bulan;
+        return $this->belongsTo(ProdukKeberangkatan::class, 'keberangkatan_id', 'id');
     }
 
-    // ============================================
-    // ACCESSOR — HARGA
-    // ============================================
-    public function getHargaFormattedAttribute()
+    public function kotaAsal()
     {
-        return 'Rp ' . number_format($this->harga, 0, ',', '.');
+        return $this->belongsTo(KotaAsal::class, 'kota_asal_id', 'id_kota');
     }
 
-    // ============================================
-    // ACCESSOR — KUOTA
-    // ============================================
-    public function getKuotaFormattedAttribute()
-    {
-        return $this->kuota > 0
-            ? number_format($this->kuota, 0, ',', '.') . ' Orang'
-            : 'Tidak Terbatas';
-    }
-
-    /**
-     * Hitung berapa jamaah yang sudah menggunakan harga bulanan ini.
-     */
-    public function getTerpakaiAttribute()
-    {
-        return DB::table('jamaah_keberangkatans')
-            ->where('id_produk_harga_bulanan', $this->id)
-            ->count();
-    }
-
-    /**
-     * Sisa kuota. Return -1 jika tidak terbatas.
-     */
-    public function getSisaKuotaAttribute()
-    {
-        if ($this->kuota <= 0) {
-            return -1;
-        }
-        return max(0, $this->kuota - $this->terpakai);
-    }
-
-    /**
-     * Apakah kuota sudah penuh?
-     */
-    public function getIsFullAttribute()
-    {
-        if ($this->kuota <= 0) {
-            return false;
-        }
-        return $this->terpakai >= $this->kuota;
-    }
-
-    /**
-     * Apakah masih tersedia?
-     */
-    public function getIsAvailableAttribute()
-    {
-        return !$this->is_full;
-    }
-
-    /**
-     * Info kuota (terpakai / total)
-     */
-    public function getKuotaInfoAttribute()
-    {
-        if ($this->kuota <= 0) {
-            return 'Tidak Terbatas (terisi: ' . $this->terpakai . ')';
-        }
-        return $this->terpakai . ' / ' . $this->kuota . ' Orang';
-    }
-
-    /**
-     * Badge kuota dengan warna berdasarkan sisa
-     */
-    public function getKuotaBadgeAttribute()
-    {
-        if ($this->kuota <= 0) {
-            return '<span class="px-2 py-1 text-xs font-medium rounded-full bg-gray-100 text-gray-500">Tidak Terbatas</span>';
-        }
-
-        $sisa = $this->sisa_kuota;
-
-        if ($sisa <= 0) {
-            return '<span class="px-2 py-1 text-xs font-medium rounded-full bg-red-100 text-red-700">Penuh (' . $this->kuota . ')</span>';
-        } elseif ($sisa <= 3) {
-            return '<span class="px-2 py-1 text-xs font-medium rounded-full bg-orange-100 text-orange-700">Sisa ' . $sisa . '/' . $this->kuota . '</span>';
-        } else {
-            return '<span class="px-2 py-1 text-xs font-medium rounded-full bg-green-100 text-green-700">Sisa ' . $sisa . '/' . $this->kuota . '</span>';
-        }
-    }
-
-    // ============================================
-    // ACCESSOR — FLYER
-    // ============================================
-    public function getFlyerUrlAttribute()
-    {
-        if ($this->flyer) {
-            return asset('storage/' . $this->flyer);
-        }
-        return null;
-    }
-
-    // ============================================
-    // ACCESSOR — STATUS
-    // ============================================
-    public function getStatusBadgeAttribute()
-    {
-        return $this->is_active
-            ? '<span class="px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700">Aktif</span>'
-            : '<span class="px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-500">Nonaktif</span>';
-    }
-
-    // ============================================
-    // SCOPE
-    // ============================================
     public function scopeActive($query)
     {
         return $query->where('is_active', true);
     }
 
-    public function scopeAvailable($query)
+    public function getBulanFormattedAttribute()
     {
-        return $query->where(function ($q) {
-            $q->where('kuota', '<=', 0)
-              ->orWhereRaw('kuota > (SELECT COUNT(*) FROM jamaah_keberangkatans WHERE id_produk_harga_bulanan = produk_harga_bulanan.id)');
-        });
+        return Carbon::create(2000, (int) $this->bulan, 1)->translatedFormat('F');
+    }
+
+    /**
+     * Label periode harga (bulan + tahun)
+     */
+    public function getPeriodeFormattedAttribute()
+    {
+        return $this->bulan_formatted . ' ' . $this->tahun;
+    }
+
+    public function getHargaFormattedAttribute()
+    {
+        return 'Rp ' . number_format($this->harga, 0, ',', '.');
+    }
+
+    public function getFlyerUrlAttribute()
+    {
+        return $this->flyer ? asset('storage/' . $this->flyer) : null;
+    }
+
+    public function getKuotaBadgeAttribute()
+    {
+        if (!$this->kuota) {
+            return '<span class="px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-600">Tidak Terbatas</span>';
+        }
+
+        return '<span class="px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-700">'
+            . number_format($this->kuota, 0, ',', '.') . ' Orang</span>';
     }
 }

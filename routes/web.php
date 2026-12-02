@@ -104,6 +104,12 @@ Route::prefix('transaksional')->name('transaksional.')->group(function () {
     Route::get('keluarga/{id}/cetak-pembayaran', [KeluargaController::class, 'cetakPembayaran'])->name('keluarga.cetak_pembayaran');
     Route::post('keluarga/{id}/proses-refund', [KeluargaController::class, 'prosesRefund'])->name('keluarga.proses-refund');
 
+        // FLOW baru Keluarga: Produk -> Bulan -> Periode Harga -> Kota -> Harga
+    Route::get('keluarga/flow/bulan',         [KeluargaController::class, 'flowBulan'])->name('keluarga.flow.bulan');
+    Route::get('keluarga/flow/periode-harga', [KeluargaController::class, 'flowPeriodeHarga'])->name('keluarga.flow.periode-harga');
+    Route::get('keluarga/flow/kota',          [KeluargaController::class, 'flowKota'])->name('keluarga.flow.kota');
+    Route::get('keluarga/flow/harga',         [KeluargaController::class, 'flowHarga'])->name('keluarga.flow.harga');
+
     // ==========================================
     // KELUARGA - RESOURCE
     // ==========================================
@@ -139,6 +145,11 @@ Route::prefix('transaksional')->name('transaksional.')->group(function () {
     // ==========================================
     Route::resource('jamaah', JamaahController::class);
 
+Route::get('jamaah/flow/produk',        [JamaahController::class, 'flowProduk'])->name('jamaah.flow.produk');
+Route::get('jamaah/flow/bulan',         [JamaahController::class, 'flowBulan'])->name('jamaah.flow.bulan');
+Route::get('jamaah/flow/periode-harga', [JamaahController::class, 'flowPeriodeHarga'])->name('jamaah.flow.periode-harga');
+Route::get('jamaah/flow/kota',          [JamaahController::class, 'flowKota'])->name('jamaah.flow.kota');
+Route::get('jamaah/flow/harga',         [JamaahController::class, 'flowHarga'])->name('jamaah.flow.harga');
     // ==========================================
     // DEPARTURE
     // ==========================================

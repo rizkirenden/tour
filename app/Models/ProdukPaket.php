@@ -48,29 +48,28 @@ class ProdukPaket extends Model
         return $this->hasMany(ProdukHargaBulanan::class, 'produk_paket_id', 'id_produk');
     }
 
-    /**
-     * Relasi keberangkatan (multiple)
-     */
     public function keberangkatan()
     {
         return $this->hasMany(ProdukKeberangkatan::class, 'produk_paket_id', 'id_produk');
     }
 
-    public function getHargaByBulanTahun($bulan, $tahun)
+    public function getHargaByKeberangkatan($keberangkatanId, $kotaAsalId = null)
     {
-        $harga = $this->hargaBulanan()
-            ->where('bulan', $bulan)
-            ->where('tahun', $tahun)
-            ->where('is_active', true)
-            ->first();
+        $query = $this->hargaBulanan()
+            ->where('keberangkatan_id', $keberangkatanId)
+            ->where('is_active', true);
 
-        return $harga ? $harga->harga : 0;
+        if ($kotaAsalId) {
+            $harga = $query->where('kota_asal_id', $kotaAsalId)->first();
+            return $harga ? $harga->harga : 0;
+        }
+
+        return $query->with('kotaAsal')->get();
     }
 
-    public function getHargaPertamaAttribute()
+    public function getHargaTerendahAttribute()
     {
-        $harga = $this->hargaBulanan()->active()->first();
-        return $harga ? $harga->harga : 0;
+        return (int) ($this->hargaBulanan()->where('is_active', true)->min('harga') ?? 0);
     }
 
     public function getTotalHargaFormattedAttribute()
@@ -80,42 +79,27 @@ class ProdukPaket extends Model
 
     public function getDurasiPerjalananFormattedAttribute()
     {
-        if ($this->durasi_perjalanan) {
-            return $this->durasi_perjalanan . ' Hari';
-        }
-        return '-';
+        return $this->durasi_perjalanan ? $this->durasi_perjalanan . ' Hari' : '-';
     }
 
     public function getDurasiMekkahFormattedAttribute()
     {
-        if ($this->durasi_mekkah) {
-            return $this->durasi_mekkah . ' Hari';
-        }
-        return '-';
+        return $this->durasi_mekkah ? $this->durasi_mekkah . ' Hari' : '-';
     }
 
     public function getDurasiMadinahFormattedAttribute()
     {
-        if ($this->durasi_madinah) {
-            return $this->durasi_madinah . ' Hari';
-        }
-        return '-';
+        return $this->durasi_madinah ? $this->durasi_madinah . ' Hari' : '-';
     }
 
     public function getDurasiTourFormattedAttribute()
     {
-        if ($this->durasi_tour) {
-            return $this->durasi_tour . ' Hari';
-        }
-        return '-';
+        return $this->durasi_tour ? $this->durasi_tour . ' Hari' : '-';
     }
 
     public function getDurasiHariFormattedAttribute()
     {
-        if ($this->durasi_hari) {
-            return $this->durasi_hari . ' Hari';
-        }
-        return '-';
+        return $this->durasi_hari ? $this->durasi_hari . ' Hari' : '-';
     }
 
     public function calculateTotalDurasi()
@@ -170,9 +154,6 @@ class ProdukPaket extends Model
             : '<span class="px-2 py-1 text-xs font-medium rounded-full bg-gray-100 text-gray-700">Tanpa Tur</span>';
     }
 
-    /**
-     * Daftar keberangkatan formatted (string)
-     */
     public function getKeberangkatanListAttribute()
     {
         $list = $this->keberangkatan->sortBy(['tahun', 'bulan'])
@@ -182,9 +163,6 @@ class ProdukPaket extends Model
         return !empty($list) ? implode(', ', $list) : '-';
     }
 
-    /**
-     * Badge daftar keberangkatan
-     */
     public function getKeberangkatanBadgesAttribute()
     {
         if ($this->keberangkatan->isEmpty()) {

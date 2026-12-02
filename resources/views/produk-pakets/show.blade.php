@@ -19,6 +19,13 @@
 @endsection
 
 @section('content')
+    @php
+        $bulanList = collect(range(1, 12))
+            ->map(fn($b) => ['value' => $b, 'label' => \Carbon\Carbon::create(2000, $b, 1)->translatedFormat('F')])
+            ->values();
+        $tahunList = range((int) date('Y'), (int) date('Y') + 5);
+    @endphp
+
     <div class="mx-auto">
         <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
             <div class="px-6 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
@@ -62,8 +69,9 @@
                             </p>
                         </div>
                         <div class="text-right">
-                            <p class="text-xs text-gray-400">Total Harga Bulanan</p>
-                            <p class="text-lg font-bold text-blue-600">{{ $produk->hargaBulanan->count() }} data</p>
+                            <p class="text-xs text-gray-400">Bulan Keberangkatan</p>
+                            <p class="text-lg font-bold text-blue-600">{{ $produk->keberangkatan->count() }} bulan</p>
+                            <p class="text-xs text-gray-400">{{ $produk->hargaBulanan->count() }} baris harga</p>
                         </div>
                     </div>
                 </div>
@@ -89,8 +97,8 @@
                                 <dd>{!! $produk->include_tur_badge !!}</dd>
                             </div>
                             <div class="flex justify-between text-sm border-b border-gray-100 pb-2">
-                                <dt class="text-gray-500">Total Harga Bulanan</dt>
-                                <dd class="font-medium text-blue-600">{{ $produk->hargaBulanan->count() }} data</dd>
+                                <dt class="text-gray-500">Bulan Keberangkatan</dt>
+                                <dd class="font-medium text-blue-600">{{ $produk->keberangkatan->count() }} bulan</dd>
                             </div>
                         </dl>
                     </div>
@@ -127,18 +135,18 @@
                     </div>
                 </div>
 
-                <!-- Keberangkatan (Multiple) dengan Aksi -->
+                <!-- Keberangkatan + Harga per Kota Asal -->
                 <div class="mt-6 bg-gray-50 rounded-xl p-5 border border-gray-100">
                     <div class="flex flex-wrap items-center justify-between mb-4">
                         <h6 class="text-sm font-semibold text-gray-700 flex items-center">
-                            <i class="fas fa-plane-departure text-yellow-500 mr-2"></i> Bulan Keberangkatan
+                            <i class="fas fa-plane-departure text-yellow-500 mr-2"></i> Bulan Keberangkatan & Harga
                             <span class="ml-2 text-xs bg-purple-100 text-purple-800 px-2 py-0.5 rounded-full">
-                                {{ $produk->keberangkatan->count() }} data
+                                {{ $produk->keberangkatan->count() }} bulan
                             </span>
                         </h6>
                         <button type="button" onclick="toggleFormTambahKeberangkatan()"
                             class="inline-flex items-center px-3 py-1.5 bg-yellow-500 text-white text-xs rounded-lg hover:bg-yellow-600 transition">
-                            <i class="fas fa-plus mr-1"></i> Tambah Keberangkatan
+                            <i class="fas fa-plus mr-1"></i> Tambah Bulan Keberangkatan
                         </button>
                     </div>
 
@@ -154,10 +162,9 @@
                                         class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-yellow-500"
                                         required>
                                         <option value="">Pilih Bulan</option>
-                                        @for ($b = 1; $b <= 12; $b++)
-                                            <option value="{{ $b }}">
-                                                {{ \Carbon\Carbon::create()->month($b)->translatedFormat('F') }}</option>
-                                        @endfor
+                                        @foreach ($bulanList as $b)
+                                            <option value="{{ $b['value'] }}">{{ $b['label'] }}</option>
+                                        @endforeach
                                     </select>
                                 </div>
                                 <div>
@@ -167,9 +174,9 @@
                                         class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-yellow-500"
                                         required>
                                         <option value="">Pilih Tahun</option>
-                                        @for ($y = date('Y'); $y <= date('Y') + 5; $y++)
+                                        @foreach ($tahunList as $y)
                                             <option value="{{ $y }}">{{ $y }}</option>
-                                        @endfor
+                                        @endforeach
                                     </select>
                                 </div>
                                 <div class="flex items-end">
@@ -189,250 +196,289 @@
                                     </button>
                                 </div>
                             </div>
+                            <p class="text-xs text-gray-400 mt-2">Setelah bulan ditambahkan, tambahkan harga per kota
+                                asalnya.</p>
                         </form>
                     </div>
 
-                    <!-- Tabel Keberangkatan -->
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-sm">
-                            <thead>
-                                <tr class="border-b border-gray-200">
-                                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">No</th>
-                                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Bulan
-                                    </th>
-                                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Tahun
-                                    </th>
-                                    <th class="px-3 py-2 text-center text-xs font-semibold text-gray-500 uppercase">Status
-                                    </th>
-                                    <th class="px-3 py-2 text-center text-xs font-semibold text-gray-500 uppercase">Aksi
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-gray-100" id="keberangkatanTable">
-                                @forelse($produk->keberangkatan->sortBy(['tahun', 'bulan']) as $index => $k)
-                                    <tr class="hover:bg-gray-50 transition-colors"
-                                        id="keberangkatan-row-{{ $k->id }}">
-                                        <td class="px-3 py-2 text-gray-600">{{ $index + 1 }}</td>
-                                        <td class="px-3 py-2 font-medium text-gray-700">{{ $k->bulan_formatted }}</td>
-                                        <td class="px-3 py-2 text-gray-600">{{ $k->tahun }}</td>
-                                        <td class="px-3 py-2 text-center">
-                                            <button onclick="toggleKeberangkatan({{ $k->id }})"
-                                                class="status-badge-keb-{{ $k->id }} transition-all duration-200 cursor-pointer">
-                                                <span
-                                                    class="px-2 py-1 rounded-full text-xs font-medium
-                                                    {{ $k->is_active ? 'bg-purple-100 text-purple-700 hover:bg-purple-200' : 'bg-gray-100 text-gray-500 hover:bg-gray-200' }}">
-                                                    {{ $k->is_active ? 'Aktif' : 'Nonaktif' }}
-                                                </span>
-                                            </button>
-                                            <form id="toggle-keb-form-{{ $k->id }}"
-                                                action="{{ route('master.produk.keberangkatan.toggle', $k->id) }}"
-                                                method="POST" class="hidden">
-                                                @csrf
-                                                @method('PATCH')
-                                            </form>
-                                        </td>
-                                        <td class="px-3 py-2 text-center">
-                                            <div class="flex items-center justify-center gap-1">
-                                                <button type="button"
-                                                    onclick="confirmDeleteKeberangkatan({{ $k->id }})"
-                                                    class="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition">
-                                                    <i class="fas fa-trash text-xs"></i>
-                                                </button>
-                                                <form id="delete-keb-form-{{ $k->id }}"
-                                                    action="{{ route('master.produk.keberangkatan.destroy', $k->id) }}"
-                                                    method="POST" class="hidden">
-                                                    @csrf
-                                                    @method('DELETE')
-                                                </form>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="5" class="px-3 py-4 text-center text-gray-400 text-sm">
-                                            Belum ada data keberangkatan
-                                        </td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
+                    @forelse ($produk->keberangkatan as $k)
+                        @php
+                            // Urutkan harga: tahun -> bulan -> kota
+                            $hargas = $k->hargas->sortBy([['tahun', 'asc'], ['bulan', 'asc'], ['kota_asal_id', 'asc']]);
+                            // Kombinasi kota+bulan+tahun yang sudah terpakai di keberangkatan ini
+                            $kombinasiTerpakai = $hargas
+                                ->map(fn($h) => $h->kota_asal_id . '|' . $h->bulan . '|' . $h->tahun)
+                                ->all();
+                        @endphp
 
-                <!-- Harga Bulanan dengan Aksi dan Flyer -->
-                <div class="mt-6 bg-gray-50 rounded-xl p-5 border border-gray-100">
-                    <div class="flex flex-wrap items-center justify-between mb-4">
-                        <h6 class="text-sm font-semibold text-gray-700 flex items-center">
-                            <i class="fas fa-calendar-alt text-yellow-500 mr-2"></i> Harga Per Bulan
-                            <span class="ml-2 text-xs bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full">
-                                {{ $produk->hargaBulanan->count() }} data
-                            </span>
-                        </h6>
-                        <button type="button" onclick="toggleFormTambah()"
-                            class="inline-flex items-center px-3 py-1.5 bg-yellow-500 text-white text-xs rounded-lg hover:bg-yellow-600 transition">
-                            <i class="fas fa-plus mr-1"></i> Tambah Harga
-                        </button>
-                    </div>
-
-                    <!-- Form Tambah Harga -->
-                    <div id="formTambahHarga" class="hidden mb-4 p-4 bg-white rounded-lg border border-gray-200">
-                        <form action="{{ route('master.produk.harga-bulanan.store', $produk->id_produk) }}"
-                            method="POST" enctype="multipart/form-data" id="formTambah">
-                            @csrf
-                            <div class="grid grid-cols-1 md:grid-cols-6 gap-3">
-                                <div>
-                                    <label class="block text-xs font-medium text-gray-600 mb-1">Bulan <span
-                                            class="text-red-500">*</span></label>
-                                    <select name="bulan"
-                                        class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-yellow-500"
-                                        required>
-                                        <option value="">Pilih Bulan</option>
-                                        @for ($b = 1; $b <= 12; $b++)
-                                            <option value="{{ $b }}">
-                                                {{ \Carbon\Carbon::create()->month($b)->translatedFormat('F') }}</option>
-                                        @endfor
-                                    </select>
-                                </div>
-                                <div>
-                                    <label class="block text-xs font-medium text-gray-600 mb-1">Tahun <span
-                                            class="text-red-500">*</span></label>
-                                    <select name="tahun"
-                                        class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-yellow-500"
-                                        required>
-                                        <option value="">Pilih Tahun</option>
-                                        @for ($y = date('Y'); $y <= date('Y') + 5; $y++)
-                                            <option value="{{ $y }}">{{ $y }}</option>
-                                        @endfor
-                                    </select>
-                                </div>
-                                <div>
-                                    <label class="block text-xs font-medium text-gray-600 mb-1">Harga (Rp) <span
-                                            class="text-red-500">*</span></label>
-                                    <input type="text" name="harga" id="tambah_harga" oninput="formatRupiah(this)"
-                                        class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-yellow-500"
-                                        placeholder="0" required>
-                                </div>
-                                <div>
-                                    <label class="block text-xs font-medium text-gray-600 mb-1">Kuota <span
-                                            class="text-gray-400 text-xs">(0 = ∞)</span></label>
-                                    <input type="number" name="kuota" value="0" min="0"
-                                        class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-yellow-500"
-                                        placeholder="0">
-                                </div>
-                                <div>
-                                    <label class="block text-xs font-medium text-gray-600 mb-1">Flyer</label>
-                                    <input type="file" name="flyer" accept="image/*"
-                                        class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-yellow-500 file:mr-2 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-sm file:bg-yellow-50 file:text-yellow-700 hover:file:bg-yellow-100">
-                                    <p class="text-xs text-gray-400 mt-1">PNG, JPG, JPEG, SVG (max 2MB)</p>
-                                </div>
-                                <div class="flex items-end gap-2">
-                                    <label class="flex items-center gap-1 text-xs">
-                                        <input type="checkbox" name="is_active" value="1" checked>
-                                        Aktif
-                                    </label>
-                                    <button type="submit"
-                                        class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition text-sm">
-                                        <i class="fas fa-save mr-1"></i> Simpan
+                        <!-- Card per bulan keberangkatan -->
+                        <div class="bg-white rounded-xl border border-gray-200 p-4 mb-4"
+                            id="keberangkatan-row-{{ $k->id }}">
+                            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                                <div class="flex items-center gap-3">
+                                    <h6 class="text-sm font-bold text-gray-800">
+                                        <i class="fas fa-calendar-alt text-yellow-500 mr-1"></i>
+                                        Keberangkatan: {{ $k->bulan_formatted }} {{ $k->tahun }}
+                                    </h6>
+                                    <button onclick="toggleKeberangkatan({{ $k->id }})"
+                                        class="status-badge-keb-{{ $k->id }} transition-all duration-200 cursor-pointer">
+                                        <span
+                                            class="px-2 py-1 rounded-full text-xs font-medium
+                                            {{ $k->is_active ? 'bg-purple-100 text-purple-700 hover:bg-purple-200' : 'bg-gray-100 text-gray-500 hover:bg-gray-200' }}">
+                                            {{ $k->is_active ? 'Aktif' : 'Nonaktif' }}
+                                        </span>
                                     </button>
-                                    <button type="button" onclick="toggleFormTambah()"
-                                        class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition text-sm">
-                                        <i class="fas fa-times"></i>
+                                    <form id="toggle-keb-form-{{ $k->id }}"
+                                        action="{{ route('master.produk.keberangkatan.toggle', $k->id) }}" method="POST"
+                                        class="hidden">
+                                        @csrf
+                                        @method('PATCH')
+                                    </form>
+                                    <span class="text-xs text-gray-400">{{ $hargas->count() }} baris harga</span>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <button type="button" onclick="toggleFormTambah({{ $k->id }})"
+                                        class="inline-flex items-center px-3 py-1.5 bg-yellow-500 text-white text-xs rounded-lg hover:bg-yellow-600 transition">
+                                        <i class="fas fa-plus mr-1"></i> Tambah Harga
                                     </button>
+                                    <button type="button" onclick="confirmDeleteKeberangkatan({{ $k->id }})"
+                                        class="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition"
+                                        title="Hapus bulan beserta harganya">
+                                        <i class="fas fa-trash text-xs"></i>
+                                    </button>
+                                    <form id="delete-keb-form-{{ $k->id }}"
+                                        action="{{ route('master.produk.keberangkatan.destroy', $k->id) }}"
+                                        method="POST" class="hidden">
+                                        @csrf
+                                        @method('DELETE')
+                                    </form>
                                 </div>
                             </div>
-                        </form>
-                    </div>
 
-                    <!-- Tabel Harga -->
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-sm">
-                            <thead>
-                                <tr class="border-b border-gray-200">
-                                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">No</th>
-                                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Bulan
-                                    </th>
-                                    <th class="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">Tahun
-                                    </th>
-                                    <th class="px-3 py-2 text-right text-xs font-semibold text-gray-500 uppercase">Harga
-                                    </th>
-                                    <th class="px-3 py-2 text-center text-xs font-semibold text-gray-500 uppercase">Kuota
-                                    </th>
-                                    <th class="px-3 py-2 text-center text-xs font-semibold text-gray-500 uppercase">Flyer
-                                    </th>
-                                    <th class="px-3 py-2 text-center text-xs font-semibold text-gray-500 uppercase">Status
-                                    </th>
-                                    <th class="px-3 py-2 text-center text-xs font-semibold text-gray-500 uppercase">Aksi
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-gray-100" id="hargaBulananTable">
-                                @forelse($produk->hargaBulanan->sortBy(['tahun', 'bulan']) as $index => $harga)
-                                    <tr class="hover:bg-gray-50 transition-colors" id="harga-row-{{ $harga->id }}">
-                                        <td class="px-3 py-2 text-gray-600">{{ $index + 1 }}</td>
-                                        <td class="px-3 py-2 font-medium text-gray-700">{{ $harga->bulan_formatted }}</td>
-                                        <td class="px-3 py-2 text-gray-600">{{ $harga->tahun }}</td>
-                                        <td class="px-3 py-2 text-right font-bold text-yellow-600">
-                                            {{ $harga->harga_formatted }}
-                                        </td>
-                                        <td class="px-3 py-2 text-center">
-                                            {!! $harga->kuota_badge !!}
-                                        </td>
-                                        <td class="px-3 py-2 text-center">
-                                            @if ($harga->flyer_url)
-                                                <a href="{{ $harga->flyer_url }}" target="_blank"
-                                                    class="inline-flex items-center gap-1 text-blue-500 hover:text-blue-700">
-                                                    <i class="fas fa-image"></i>
-                                                    <span class="text-xs">Lihat</span>
-                                                </a>
-                                            @else
-                                                <span class="text-xs text-gray-400">-</span>
-                                            @endif
-                                        </td>
-                                        <td class="px-3 py-2 text-center">
-                                            <button onclick="toggleHargaBulanan({{ $harga->id }})"
-                                                class="status-badge-{{ $harga->id }} transition-all duration-200 cursor-pointer">
-                                                <span
-                                                    class="px-2 py-1 rounded-full text-xs font-medium
-                                                    {{ $harga->is_active ? 'bg-green-100 text-green-700 hover:bg-green-200' : 'bg-gray-100 text-gray-500 hover:bg-gray-200' }}">
-                                                    {{ $harga->is_active ? 'Aktif' : 'Nonaktif' }}
-                                                </span>
+                            <p class="text-xs text-gray-400 mb-3">
+                                <i class="fas fa-info-circle mr-1"></i>
+                                Satu keberangkatan bisa punya banyak baris harga dengan <strong>kota, bulan & tahun
+                                    berbeda</strong>. Kombinasi kota+bulan+tahun tidak boleh dobel.
+                            </p>
+
+                            <!-- Form Tambah Harga (untuk keberangkatan ini) -->
+                            <div id="formTambahHarga-{{ $k->id }}"
+                                class="hidden mb-4 p-4 bg-gray-50 rounded-lg border border-gray-200">
+                                <form action="{{ route('master.produk.harga-bulanan.store', $k->id) }}" method="POST"
+                                    enctype="multipart/form-data" onsubmit="return validateHargaForm(this)">
+                                    @csrf
+                                    <div class="grid grid-cols-1 md:grid-cols-6 gap-3">
+                                        <div>
+                                            <label class="block text-xs font-medium text-gray-600 mb-1">Bulan Harga <span
+                                                    class="text-red-500">*</span></label>
+                                            <select name="bulan"
+                                                class="sel-bulan-harga w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-yellow-500"
+                                                required>
+                                                <option value="">Pilih</option>
+                                                @foreach ($bulanList as $b)
+                                                    <option value="{{ $b['value'] }}"
+                                                        {{ $b['value'] == $k->bulan ? 'selected' : '' }}>
+                                                        {{ $b['label'] }}</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="block text-xs font-medium text-gray-600 mb-1">Tahun Harga <span
+                                                    class="text-red-500">*</span></label>
+                                            <select name="tahun"
+                                                class="sel-tahun-harga w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-yellow-500"
+                                                required>
+                                                <option value="">Pilih</option>
+                                                @foreach ($tahunList as $y)
+                                                    <option value="{{ $y }}"
+                                                        {{ $y == $k->tahun ? 'selected' : '' }}>{{ $y }}
+                                                    </option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="block text-xs font-medium text-gray-600 mb-1">Kota Asal <span
+                                                    class="text-red-500">*</span></label>
+                                            <select name="kota_asal_id"
+                                                class="select-kota w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-yellow-500"
+                                                required>
+                                                <option value="">Pilih Kota</option>
+                                                @foreach ($kotaAsals as $kota)
+                                                    <option value="{{ $kota->id_kota }}">
+                                                        {{ $kota->nama_kota }}{{ $kota->provinsi ? ' (' . $kota->provinsi . ')' : '' }}
+                                                    </option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="block text-xs font-medium text-gray-600 mb-1">Harga (Rp) <span
+                                                    class="text-red-500">*</span></label>
+                                            <input type="text" name="harga" oninput="formatRupiah(this)"
+                                                class="input-harga w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-yellow-500"
+                                                placeholder="0" required>
+                                        </div>
+                                        <div>
+                                            <label class="block text-xs font-medium text-gray-600 mb-1">Kuota <span
+                                                    class="text-gray-400">(0 = ∞)</span></label>
+                                            <input type="number" name="kuota" value="0" min="0"
+                                                class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-yellow-500">
+                                        </div>
+                                        <div class="flex items-end gap-2">
+                                            <label class="flex items-center gap-1 text-xs">
+                                                <input type="checkbox" name="is_active" value="1" checked>
+                                                Aktif
+                                            </label>
+                                        </div>
+                                        <div class="md:col-span-4">
+                                            <label class="block text-xs font-medium text-gray-600 mb-1">Flyer</label>
+                                            <input type="file" name="flyer" accept="image/*"
+                                                class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-yellow-500 file:mr-2 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-sm file:bg-yellow-50 file:text-yellow-700 hover:file:bg-yellow-100">
+                                            <p class="text-xs text-gray-400 mt-1">PNG, JPG, JPEG, SVG (max 2MB)</p>
+                                        </div>
+                                        <div class="md:col-span-2 flex items-end gap-2">
+                                            <button type="submit"
+                                                class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition text-sm">
+                                                <i class="fas fa-save mr-1"></i> Simpan
                                             </button>
-                                            <form id="toggle-harga-form-{{ $harga->id }}"
-                                                action="{{ route('master.produk.harga-bulanan.toggle', $harga->id) }}"
-                                                method="POST" class="hidden">
-                                                @csrf
-                                                @method('PATCH')
-                                            </form>
-                                        </td>
-                                        <td class="px-3 py-2 text-center">
-                                            <div class="flex items-center justify-center gap-1">
-                                                <button type="button" onclick="openEditModal({{ $harga->id }})"
-                                                    class="p-1.5 text-blue-500 hover:bg-blue-50 rounded-lg transition">
-                                                    <i class="fas fa-edit text-xs"></i>
-                                                </button>
-                                                <button type="button" onclick="confirmDeleteHarga({{ $harga->id }})"
-                                                    class="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition">
-                                                    <i class="fas fa-trash text-xs"></i>
-                                                </button>
-                                                <form id="delete-harga-form-{{ $harga->id }}"
-                                                    action="{{ route('master.produk.harga-bulanan.destroy', $harga->id) }}"
-                                                    method="POST" class="hidden">
-                                                    @csrf
-                                                    @method('DELETE')
-                                                </form>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="8" class="px-3 py-4 text-center text-gray-400 text-sm">
-                                            Belum ada data harga bulanan
-                                        </td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
+                                            <button type="button" onclick="toggleFormTambah({{ $k->id }})"
+                                                class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition text-sm">
+                                                <i class="fas fa-times"></i> Batal
+                                            </button>
+                                        </div>
+                                    </div>
+                                </form>
+                            </div>
+
+                            <!-- Tabel harga per kota+periode (milik keberangkatan ini) -->
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-sm">
+                                    <thead>
+                                        <tr class="border-b border-gray-200">
+                                            <th class="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">
+                                                No</th>
+                                            <th class="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">
+                                                Periode Harga</th>
+                                            <th class="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">
+                                                Kota Asal</th>
+                                            <th class="px-3 py-2 text-right text-xs font-semibold text-gray-500 uppercase">
+                                                Harga</th>
+                                            <th
+                                                class="px-3 py-2 text-center text-xs font-semibold text-gray-500 uppercase">
+                                                Kuota</th>
+                                            <th
+                                                class="px-3 py-2 text-center text-xs font-semibold text-gray-500 uppercase">
+                                                Flyer</th>
+                                            <th
+                                                class="px-3 py-2 text-center text-xs font-semibold text-gray-500 uppercase">
+                                                Status</th>
+                                            <th
+                                                class="px-3 py-2 text-center text-xs font-semibold text-gray-500 uppercase">
+                                                Aksi</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-gray-100">
+                                        @forelse ($hargas->values() as $index => $harga)
+                                            <tr class="hover:bg-gray-50 transition-colors"
+                                                id="harga-row-{{ $harga->id }}">
+                                                <td class="px-3 py-2 text-gray-600">{{ $index + 1 }}</td>
+                                                <td class="px-3 py-2">
+                                                    <span
+                                                        class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-700">
+                                                        <i class="fas fa-calendar-day mr-1"></i>
+                                                        {{ $harga->periode_formatted }}
+                                                    </span>
+                                                </td>
+                                                <td class="px-3 py-2 font-medium text-gray-700">
+                                                    @if ($harga->kotaAsal)
+                                                        {{ $harga->kotaAsal->nama_kota }}
+                                                        @if ($harga->kotaAsal->bandara_terdekat)
+                                                            <span
+                                                                class="block text-xs font-normal text-gray-400">{{ $harga->kotaAsal->bandara_terdekat }}</span>
+                                                        @endif
+                                                    @else
+                                                        <span class="text-xs text-red-500">Kota belum diisi</span>
+                                                    @endif
+                                                </td>
+                                                <td class="px-3 py-2 text-right font-bold text-yellow-600">
+                                                    {{ $harga->harga_formatted }}
+                                                </td>
+                                                <td class="px-3 py-2 text-center">
+                                                    {!! $harga->kuota_badge !!}
+                                                </td>
+                                                <td class="px-3 py-2 text-center">
+                                                    @if ($harga->flyer_url)
+                                                        <a href="{{ $harga->flyer_url }}" target="_blank"
+                                                            class="inline-flex items-center gap-1 text-blue-500 hover:text-blue-700">
+                                                            <i class="fas fa-image"></i>
+                                                            <span class="text-xs">Lihat</span>
+                                                        </a>
+                                                    @else
+                                                        <span class="text-xs text-gray-400">-</span>
+                                                    @endif
+                                                </td>
+                                                <td class="px-3 py-2 text-center">
+                                                    <button onclick="toggleHargaBulanan({{ $harga->id }})"
+                                                        class="status-badge-{{ $harga->id }} transition-all duration-200 cursor-pointer">
+                                                        <span
+                                                            class="px-2 py-1 rounded-full text-xs font-medium
+                                                            {{ $harga->is_active ? 'bg-green-100 text-green-700 hover:bg-green-200' : 'bg-gray-100 text-gray-500 hover:bg-gray-200' }}">
+                                                            {{ $harga->is_active ? 'Aktif' : 'Nonaktif' }}
+                                                        </span>
+                                                    </button>
+                                                    <form id="toggle-harga-form-{{ $harga->id }}"
+                                                        action="{{ route('master.produk.harga-bulanan.toggle', $harga->id) }}"
+                                                        method="POST" class="hidden">
+                                                        @csrf
+                                                        @method('PATCH')
+                                                    </form>
+                                                </td>
+                                                <td class="px-3 py-2 text-center">
+                                                    <div class="flex items-center justify-center gap-1">
+                                                        <button type="button" onclick="openEditModal(this)"
+                                                            data-id="{{ $harga->id }}"
+                                                            data-harga="{{ json_encode([
+                                                                'kota_asal_id' => $harga->kota_asal_id,
+                                                                'bulan' => (int) $harga->bulan,
+                                                                'tahun' => (int) $harga->tahun,
+                                                                'harga' => (int) $harga->harga,
+                                                                'kuota' => (int) ($harga->kuota ?? 0),
+                                                                'is_active' => (bool) $harga->is_active,
+                                                                'label' => $harga->periode_formatted,
+                                                            ]) }}"
+                                                            class="p-1.5 text-blue-500 hover:bg-blue-50 rounded-lg transition">
+                                                            <i class="fas fa-edit text-xs"></i>
+                                                        </button>
+                                                        <button type="button"
+                                                            onclick="confirmDeleteHarga({{ $harga->id }})"
+                                                            class="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition">
+                                                            <i class="fas fa-trash text-xs"></i>
+                                                        </button>
+                                                        <form id="delete-harga-form-{{ $harga->id }}"
+                                                            action="{{ route('master.produk.harga-bulanan.destroy', $harga->id) }}"
+                                                            method="POST" class="hidden">
+                                                            @csrf
+                                                            @method('DELETE')
+                                                        </form>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        @empty
+                                            <tr>
+                                                <td colspan="8" class="px-3 py-4 text-center text-gray-400 text-sm">
+                                                    Belum ada harga untuk keberangkatan ini
+                                                </td>
+                                            </tr>
+                                        @endforelse
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    @empty
+                        <div
+                            class="px-3 py-6 text-center text-gray-400 text-sm bg-white rounded-xl border border-gray-200">
+                            Belum ada data keberangkatan
+                        </div>
+                    @endforelse
                 </div>
 
                 <!-- Umroh Plus -->
@@ -547,7 +593,7 @@
                 <div class="flex items-center justify-between mb-4">
                     <h3 class="text-lg font-semibold text-gray-800">
                         <i class="fas fa-edit text-yellow-500 mr-2"></i>
-                        Edit Harga Bulanan
+                        Edit Harga <span id="edit_label" class="text-sm font-normal text-gray-400"></span>
                     </h3>
                     <button type="button" onclick="closeEditModal()"
                         class="text-gray-400 hover:text-gray-600 transition">
@@ -561,31 +607,45 @@
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1">
-                                    Bulan <span class="text-red-500">*</span>
+                                    Bulan Harga <span class="text-red-500">*</span>
                                 </label>
                                 <select id="edit_bulan" name="bulan"
                                     class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 transition"
                                     required>
-                                    <option value="">Pilih Bulan</option>
-                                    @for ($b = 1; $b <= 12; $b++)
-                                        <option value="{{ $b }}">
-                                            {{ \Carbon\Carbon::create()->month($b)->translatedFormat('F') }}</option>
-                                    @endfor
+                                    <option value="">Pilih</option>
+                                    @foreach ($bulanList as $b)
+                                        <option value="{{ $b['value'] }}">{{ $b['label'] }}</option>
+                                    @endforeach
                                 </select>
                             </div>
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1">
-                                    Tahun <span class="text-red-500">*</span>
+                                    Tahun Harga <span class="text-red-500">*</span>
                                 </label>
                                 <select id="edit_tahun" name="tahun"
                                     class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 transition"
                                     required>
-                                    <option value="">Pilih Tahun</option>
-                                    @for ($y = date('Y'); $y <= date('Y') + 5; $y++)
+                                    <option value="">Pilih</option>
+                                    @foreach ($tahunList as $y)
                                         <option value="{{ $y }}">{{ $y }}</option>
-                                    @endfor
+                                    @endforeach
                                 </select>
                             </div>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">
+                                Kota Asal <span class="text-red-500">*</span>
+                            </label>
+                            <select id="edit_kota_asal_id" name="kota_asal_id"
+                                class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 transition"
+                                required>
+                                <option value="">Pilih Kota</option>
+                                @foreach ($kotaAsals as $kota)
+                                    <option value="{{ $kota->id_kota }}">
+                                        {{ $kota->nama_kota }}{{ $kota->provinsi ? ' (' . $kota->provinsi . ')' : '' }}
+                                    </option>
+                                @endforeach
+                            </select>
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
@@ -595,7 +655,7 @@
                                 <div class="relative">
                                     <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">Rp</span>
                                     <input type="text" id="edit_harga" name="harga" oninput="formatRupiah(this)"
-                                        class="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 transition"
+                                        class="input-harga w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 transition"
                                         placeholder="0" required>
                                 </div>
                             </div>
@@ -613,9 +673,7 @@
                             </div>
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">
-                                Flyer
-                            </label>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Flyer</label>
                             <input type="file" id="edit_flyer" name="flyer" accept="image/*"
                                 class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-yellow-500 file:mr-2 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-sm file:bg-yellow-50 file:text-yellow-700 hover:file:bg-yellow-100">
                             <p class="text-xs text-gray-400 mt-1">PNG, JPG, JPEG, SVG (max 2MB). Kosongkan jika tidak ingin
@@ -657,15 +715,50 @@
         }
 
         // ============================================
-        // HARGA BULANAN
+        // VALIDASI FORM TAMBAH HARGA (kota+bulan+tahun dobel)
         // ============================================
-        function toggleFormTambah() {
-            const form = document.getElementById('formTambahHarga');
-            form.classList.toggle('hidden');
+        function validateHargaForm(form) {
+            const card = form.closest('[id^="keberangkatan-row-"]');
+            const kebId = card ? card.id.replace('keberangkatan-row-', '') : null;
+
+            const newKota = form.querySelector('.select-kota').value;
+            const newBulan = form.querySelector('.sel-bulan-harga').value;
+            const newTahun = form.querySelector('.sel-tahun-harga').value;
+
+            if (!newKota || !newBulan || !newTahun) return true;
+
+            // Ambil semua kombinasi terpakai dari row tabel di card ini
+            const rows = card.querySelectorAll('tbody tr[id^="harga-row-"]');
+            let dup = false;
+            rows.forEach(tr => {
+                const btn = tr.querySelector('button[data-harga]');
+                if (!btn) return;
+                try {
+                    const d = JSON.parse(btn.dataset.harga);
+                    if (String(d.kota_asal_id) === String(newKota) &&
+                        String(d.bulan) === String(newBulan) &&
+                        String(d.tahun) === String(newTahun)) {
+                        dup = true;
+                    }
+                } catch (e) {}
+            });
+
+            if (dup) {
+                alert('Kombinasi Kota + Bulan + Tahun harga tersebut sudah ada di keberangkatan ini!');
+                return false;
+            }
+            return true;
+        }
+
+        // ============================================
+        // HARGA PER KOTA
+        // ============================================
+        function toggleFormTambah(kebId) {
+            document.getElementById('formTambahHarga-' + kebId).classList.toggle('hidden');
         }
 
         function toggleHargaBulanan(id) {
-            if (!confirm('Ubah status harga bulanan ini?')) return;
+            if (!confirm('Ubah status harga ini?')) return;
 
             const form = document.getElementById('toggle-harga-form-' + id);
             const formData = new FormData(form);
@@ -697,42 +790,27 @@
         }
 
         function confirmDeleteHarga(id) {
-            if (confirm('Yakin ingin menghapus harga bulanan ini?')) {
+            if (confirm('Yakin ingin menghapus harga ini?')) {
                 document.getElementById('delete-harga-form-' + id).submit();
             }
         }
 
-        let currentEditId = null;
+        function openEditModal(btn) {
+            const id = btn.dataset.id;
+            const d = JSON.parse(btn.dataset.harga);
 
-        function openEditModal(id) {
-            currentEditId = id;
-
-            const row = document.getElementById('harga-row-' + id);
-            if (!row) return;
-
-            const cells = row.querySelectorAll('td');
-            if (cells.length < 6) return;
-
-            const bulanText = cells[1].textContent.trim();
-            const tahunText = cells[2].textContent.trim();
-            const hargaText = cells[3].textContent.trim().replace('Rp ', '').replace(/\./g, '');
-            const kuotaText = cells[4].textContent.trim().replace(' Orang', '').replace(/\./g, '');
-            const statusText = cells[6].querySelector('span')?.textContent.trim() || 'Nonaktif';
-
-            document.getElementById('edit_bulan').value = getBulanFromText(bulanText);
-            document.getElementById('edit_tahun').value = tahunText;
-            document.getElementById('edit_harga').value = parseInt(hargaText || 0).toLocaleString('id-ID');
-
-            // Isi kuota
-            const kuotaVal = kuotaText === 'Tidak Terbatas' ? 0 : parseInt(kuotaText || 0);
-            document.getElementById('edit_kuota').value = kuotaVal;
-
-            document.getElementById('edit_is_active').checked = statusText === 'Aktif';
+            document.getElementById('edit_bulan').value = d.bulan ?? '';
+            document.getElementById('edit_tahun').value = d.tahun ?? '';
+            document.getElementById('edit_kota_asal_id').value = d.kota_asal_id ?? '';
+            document.getElementById('edit_harga').value = Number(d.harga || 0).toLocaleString('id-ID');
+            document.getElementById('edit_kuota').value = d.kuota || 0;
+            document.getElementById('edit_is_active').checked = !!d.is_active;
+            document.getElementById('edit_flyer').value = '';
+            document.getElementById('edit_label').textContent = d.label ? '- ' + d.label : '';
 
             const form = document.getElementById('editHargaForm');
-            const updateUrl = `{{ route('master.produk.harga-bulanan.update', ['hargaId' => '__ID__']) }}`.replace(
-                '__ID__', id);
-            form.action = updateUrl;
+            form.action = `{{ route('master.produk.harga-bulanan.update', ['hargaId' => '__ID__']) }}`.replace('__ID__',
+                id);
 
             document.getElementById('editHargaModal').classList.remove('hidden');
             document.body.style.overflow = 'hidden';
@@ -744,34 +822,15 @@
             document.getElementById('editHargaForm').action = '';
         }
 
-        function getBulanFromText(text) {
-            const bulanMap = {
-                'Januari': 1,
-                'Februari': 2,
-                'Maret': 3,
-                'April': 4,
-                'Mei': 5,
-                'Juni': 6,
-                'Juli': 7,
-                'Agustus': 8,
-                'September': 9,
-                'Oktober': 10,
-                'November': 11,
-                'Desember': 12
-            };
-            return bulanMap[text.trim()] || '';
-        }
-
         // ============================================
         // KEBERANGKATAN
         // ============================================
         function toggleFormTambahKeberangkatan() {
-            const form = document.getElementById('formTambahKeberangkatan');
-            form.classList.toggle('hidden');
+            document.getElementById('formTambahKeberangkatan').classList.toggle('hidden');
         }
 
         function confirmDeleteKeberangkatan(id) {
-            if (confirm('Yakin ingin menghapus bulan keberangkatan ini?')) {
+            if (confirm('Yakin ingin menghapus bulan keberangkatan ini beserta SEMUA harga kotanya?')) {
                 document.getElementById('delete-keb-form-' + id).submit();
             }
         }
@@ -843,25 +902,14 @@
         // DOM READY
         // ============================================
         document.addEventListener('DOMContentLoaded', function() {
-            const editForm = document.getElementById('editHargaForm');
-            if (editForm) {
-                editForm.addEventListener('submit', function(e) {
-                    const hargaInput = document.getElementById('edit_harga');
-                    if (hargaInput) {
-                        hargaInput.value = hargaInput.value.replace(/\./g, '');
+            // Hilangkan titik ribuan di semua form harga sebelum submit
+            document.addEventListener('submit', function(e) {
+                e.target.querySelectorAll('.input-harga').forEach(input => {
+                    if (input.value) {
+                        input.value = input.value.replace(/\./g, '');
                     }
                 });
-            }
-
-            const tambahForm = document.getElementById('formTambah');
-            if (tambahForm) {
-                tambahForm.addEventListener('submit', function(e) {
-                    const hargaInput = document.getElementById('tambah_harga');
-                    if (hargaInput) {
-                        hargaInput.value = hargaInput.value.replace(/\./g, '');
-                    }
-                });
-            }
+            });
 
             const modal = document.getElementById('editHargaModal');
             if (modal) {

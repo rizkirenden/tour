@@ -23,4 +23,12 @@ class KotaAsal extends Model
     {
         return $this->hasMany(Jamaah::class, 'kota_asal', 'nama_kota');
     }
+
+    /**
+     * Harga produk paket yang berangkat dari kota ini
+     */
+    public function hargaProduk()
+    {
+        return $this->hasMany(ProdukHargaBulanan::class, 'kota_asal_id', 'id_kota');
+    }
 }

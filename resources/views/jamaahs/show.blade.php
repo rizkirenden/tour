@@ -127,8 +127,9 @@
                                         @if ($sumber['source'] == 'keluarga')
                                             <span class="text-xs text-purple-600">({{ $sumber['nama_keluarga'] }})</span>
                                             <a href="{{ $sumber['link'] }}"
-                                                class="text-purple-500 hover:text-purple-700 text-xs"><i
-                                                    class="fas fa-external-link-alt"></i></a>
+                                                class="text-purple-500 hover:text-purple-700 text-xs">
+                                                <i class="fas fa-external-link-alt"></i>
+                                            </a>
                                         @endif
                                     </div>
                                 </dd>
@@ -155,16 +156,13 @@
                             </div>
                             <div class="flex justify-between text-sm border-b border-gray-100 pb-2">
                                 <dt class="text-gray-500">Status Kawin</dt>
-                                <dd class="font-medium">
-                                    {!! $jamaah->status_kawin_badge !!}
-                                </dd>
+                                <dd class="font-medium">{!! $jamaah->status_kawin_badge !!}</dd>
                             </div>
                             <div class="flex justify-between text-sm border-b border-gray-100 pb-2">
                                 <dt class="text-gray-500">Tempat, Tanggal Lahir</dt>
                                 <dd class="font-medium text-gray-700">{{ $jamaah->tempat_lahir ?? '-' }},
                                     {{ $jamaah->tanggal_lahir_formatted }}</dd>
                             </div>
-
                             <div class="flex justify-between text-sm border-b border-gray-100 pb-2">
                                 <dt class="text-gray-500">WhatsApp</dt>
                                 <dd class="font-medium text-gray-700">
@@ -178,13 +176,10 @@
                                     @endif
                                 </dd>
                             </div>
-
                             <div class="flex justify-between text-sm border-b border-gray-100 pb-2">
                                 <dt class="text-gray-500">Alamat</dt>
                                 <dd class="font-medium text-gray-700 text-right">{{ $jamaah->alamat ?? '-' }}</dd>
                             </div>
-
-                            {{-- ✅ PROVINSI DITAMBAHKAN SEBELUM KOTA/KABUPATEN --}}
                             <div class="flex justify-between text-sm border-b border-gray-100 pb-2">
                                 <dt class="text-gray-500">Provinsi</dt>
                                 <dd class="font-medium text-gray-700">{{ $jamaah->provinsi ?? '-' }}</dd>
@@ -206,8 +201,9 @@
 
                     <!-- Informasi Passport -->
                     <div class="bg-gray-50 rounded-xl p-5 border border-gray-100">
-                        <h6 class="text-sm font-semibold text-gray-700 mb-4 flex items-center"><i
-                                class="fas fa-passport text-yellow-500 mr-2"></i> Informasi Passport</h6>
+                        <h6 class="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                            <i class="fas fa-passport text-yellow-500 mr-2"></i> Informasi Passport
+                        </h6>
                         <dl class="space-y-3">
                             <div class="flex justify-between text-sm border-b border-gray-100 pb-2">
                                 <dt class="text-gray-500">Nomor Passport</dt>
@@ -230,8 +226,9 @@
 
                     <!-- Informasi Keberangkatan -->
                     <div class="bg-gray-50 rounded-xl p-5 border border-gray-100">
-                        <h6 class="text-sm font-semibold text-gray-700 mb-4 flex items-center"><i
-                                class="fas fa-plane text-yellow-500 mr-2"></i> Informasi Keberangkatan</h6>
+                        <h6 class="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                            <i class="fas fa-plane text-yellow-500 mr-2"></i> Informasi Keberangkatan
+                        </h6>
                         <dl class="space-y-3">
                             <div class="flex justify-between text-sm border-b border-gray-100 pb-2">
                                 <dt class="text-gray-500">ID Keberangkatan</dt>
@@ -258,9 +255,25 @@
 
                     <!-- Keberangkatan & Harga -->
                     <div class="bg-gray-50 rounded-xl p-5 border border-gray-100 lg:col-span-2">
-                        <h6 class="text-sm font-semibold text-gray-700 mb-4 flex items-center"><i
-                                class="fas fa-calendar-check text-yellow-500 mr-2"></i> Keberangkatan & Harga</h6>
-                        @php $bulanNama = [1=>'Januari',2=>'Februari',3=>'Maret',4=>'April',5=>'Mei',6=>'Juni',7=>'Juli',8=>'Agustus',9=>'September',10=>'Oktober',11=>'November',12=>'Desember']; @endphp
+                        <h6 class="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                            <i class="fas fa-calendar-check text-yellow-500 mr-2"></i> Keberangkatan & Harga
+                        </h6>
+                        @php
+                            $bulanNama = [
+                                1 => 'Januari',
+                                2 => 'Februari',
+                                3 => 'Maret',
+                                4 => 'April',
+                                5 => 'Mei',
+                                6 => 'Juni',
+                                7 => 'Juli',
+                                8 => 'Agustus',
+                                9 => 'September',
+                                10 => 'Oktober',
+                                11 => 'November',
+                                12 => 'Desember',
+                            ];
+                        @endphp
                         @if ($jamaah->keberangkatan->isEmpty())
                             <p class="text-sm text-gray-400 text-center py-3">Tidak ada data keberangkatan</p>
                         @else
@@ -273,40 +286,81 @@
                                             <th class="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">
                                                 Bulan/Tahun Keberangkatan</th>
                                             <th class="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">
-                                                Bulan/Tahun Harga</th>
+                                                Periode Harga</th>
+                                            <th class="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase">
+                                                Kota Asal</th>
                                             <th class="px-3 py-2 text-right text-xs font-semibold text-gray-500 uppercase">
                                                 Harga</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         @foreach ($jamaah->keberangkatan->sortBy(['pivot.tahun_keberangkatan', 'pivot.bulan_keberangkatan']) as $index => $keb)
+                                            @php
+                                                // Ambil harga bulanan terkait kalau tersedia, untuk menampilkan kota & kuota
+                                                $hargaRow = null;
+                                                if (!empty($keb->pivot->id_produk_harga_bulanan)) {
+                                                    $hargaRow = \App\Models\ProdukHargaBulanan::with('kotaAsal')->find(
+                                                        $keb->pivot->id_produk_harga_bulanan,
+                                                    );
+                                                }
+                                            @endphp
                                             <tr class="border-b border-gray-100 hover:bg-white">
                                                 <td class="px-3 py-2 text-gray-500">{{ $index + 1 }}</td>
-                                                <td class="px-3 py-2"><span
-                                                        class="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-700 rounded-lg text-xs font-medium"><i
-                                                            class="fas fa-plane text-[10px]"></i>{{ $bulanNama[$keb->pivot->bulan_keberangkatan] }}
-                                                        {{ $keb->pivot->tahun_keberangkatan }}</span></td>
+                                                <td class="px-3 py-2">
+                                                    <span
+                                                        class="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-700 rounded-lg text-xs font-medium">
+                                                        <i class="fas fa-plane text-[10px]"></i>
+                                                        {{ $bulanNama[$keb->pivot->bulan_keberangkatan] ?? '-' }}
+                                                        {{ $keb->pivot->tahun_keberangkatan ?? '-' }}
+                                                    </span>
+                                                </td>
                                                 <td class="px-3 py-2">
                                                     @if ($keb->pivot->bulan_harga && $keb->pivot->tahun_harga)
                                                         @if (
                                                             $keb->pivot->bulan_harga != $keb->pivot->bulan_keberangkatan ||
                                                                 $keb->pivot->tahun_harga != $keb->pivot->tahun_keberangkatan)
                                                             <span
-                                                                class="inline-flex items-center gap-1 px-2 py-1 bg-green-100 text-green-700 rounded-lg text-xs font-medium"><i
-                                                                    class="fas fa-tag text-[10px]"></i>{{ $bulanNama[$keb->pivot->bulan_harga] }}
-                                                                {{ $keb->pivot->tahun_harga }}</span>
+                                                                class="inline-flex items-center gap-1 px-2 py-1 bg-green-100 text-green-700 rounded-lg text-xs font-medium">
+                                                                <i class="fas fa-tag text-[10px]"></i>
+                                                                {{ $bulanNama[$keb->pivot->bulan_harga] ?? '-' }}
+                                                                {{ $keb->pivot->tahun_harga }}
+                                                            </span>
                                                         @else
                                                             <span class="text-xs text-gray-400 italic">Sama dengan
                                                                 keberangkatan</span>
                                                         @endif
-                                                    @else<span class="text-xs text-gray-400 italic">-</span>
+                                                    @else
+                                                        <span class="text-xs text-gray-400 italic">-</span>
                                                     @endif
                                                 </td>
-                                                <td class="px-3 py-2 text-right font-medium text-green-600">Rp
-                                                    {{ number_format($keb->pivot->harga, 0, ',', '.') }}</td>
+                                                <td class="px-3 py-2">
+                                                    @if ($hargaRow && $hargaRow->kotaAsal)
+                                                        <span
+                                                            class="inline-flex items-center gap-1 px-2 py-1 bg-orange-100 text-orange-700 rounded-lg text-xs font-medium">
+                                                            <i class="fas fa-map-marker-alt text-[10px]"></i>
+                                                            {{ $hargaRow->kotaAsal->nama_kota }}
+                                                        </span>
+                                                    @else
+                                                        <span
+                                                            class="text-xs text-gray-400 italic">{{ $jamaah->kota_asal ?? '-' }}</span>
+                                                    @endif
+                                                </td>
+                                                <td class="px-3 py-2 text-right font-medium text-green-600">
+                                                    Rp {{ number_format($keb->pivot->harga, 0, ',', '.') }}
+                                                </td>
                                             </tr>
                                         @endforeach
                                     </tbody>
+                                    <tfoot class="bg-blue-50 border-t-2 border-blue-200">
+                                        <tr>
+                                            <td colspan="4" class="px-3 py-2 text-right font-bold text-gray-700">TOTAL
+                                                HARGA PRODUK</td>
+                                            <td class="px-3 py-2 text-right font-bold text-blue-700">
+                                                Rp
+                                                {{ number_format($jamaah->keberangkatan->sum(fn($k) => (int) ($k->pivot->harga ?? 0)), 0, ',', '.') }}
+                                            </td>
+                                        </tr>
+                                    </tfoot>
                                 </table>
                             </div>
                         @endif
@@ -314,11 +368,13 @@
 
                     <!-- Agent & Pembuatan Passport -->
                     <div class="bg-gray-50 rounded-xl p-5 border border-gray-100">
-                        <h6 class="text-sm font-semibold text-gray-700 mb-4 flex items-center"><i
-                                class="fas fa-handshake text-yellow-500 mr-2"></i> Agent & Pembuatan Passport</h6>
+                        <h6 class="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                            <i class="fas fa-handshake text-yellow-500 mr-2"></i> Agent & Pembuatan Passport
+                        </h6>
                         <div class="mb-3 pb-3 border-b border-gray-200">
-                            <h6 class="text-xs font-semibold text-blue-600 mb-2 flex items-center"><i
-                                    class="fas fa-user-tie mr-1"></i> Agent</h6>
+                            <h6 class="text-xs font-semibold text-blue-600 mb-2 flex items-center">
+                                <i class="fas fa-user-tie mr-1"></i> Agent
+                            </h6>
                             <dl class="space-y-2">
                                 <div class="flex justify-between text-sm">
                                     <dt class="text-gray-500">Nama Agent</dt>
@@ -331,8 +387,9 @@
                             </dl>
                         </div>
                         <div>
-                            <h6 class="text-xs font-semibold text-green-600 mb-2 flex items-center"><i
-                                    class="fas fa-passport mr-1"></i> Pembuatan Passport</h6>
+                            <h6 class="text-xs font-semibold text-green-600 mb-2 flex items-center">
+                                <i class="fas fa-passport mr-1"></i> Pembuatan Passport
+                            </h6>
                             <dl class="space-y-2">
                                 <div class="flex justify-between text-sm">
                                     <dt class="text-gray-500">Ada Pembuatan Passport?</dt>
@@ -357,16 +414,19 @@
                             </dl>
                         </div>
                         <div class="mt-3 pt-3 border-t border-gray-200">
-                            <p class="text-xs text-gray-400"><i class="fas fa-info-circle mr-1"></i> Fee Agent & Pembuatan
-                                Passport adalah informasi tambahan dan <span class="text-red-500 font-medium">TIDAK</span>
-                                termasuk dalam total tagihan</p>
+                            <p class="text-xs text-gray-400">
+                                <i class="fas fa-info-circle mr-1"></i> Fee Agent & Pembuatan Passport adalah informasi
+                                tambahan dan
+                                <span class="text-red-500 font-medium">TIDAK</span> termasuk dalam total tagihan
+                            </p>
                         </div>
                     </div>
 
                     <!-- Keuangan -->
                     <div class="bg-gray-50 rounded-xl p-5 border border-gray-100">
-                        <h6 class="text-sm font-semibold text-gray-700 mb-4 flex items-center"><i
-                                class="fas fa-money-bill-wave text-yellow-500 mr-2"></i> Keuangan</h6>
+                        <h6 class="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                            <i class="fas fa-money-bill-wave text-yellow-500 mr-2"></i> Keuangan
+                        </h6>
                         <dl class="space-y-3">
                             <div class="flex justify-between text-sm border-b border-gray-100 pb-2">
                                 <dt class="text-gray-500">Status Pembayaran</dt>
@@ -398,16 +458,19 @@
                             @if ($jamaah->sisa_kelebihan_bayar > 0)
                                 <div class="flex justify-between text-sm border-b border-gray-100 pb-2">
                                     <dt class="text-gray-500 font-semibold">Sisa Kelebihan Bayar</dt>
-                                    <dd class="font-bold text-amber-600">
-                                        {{ $jamaah->sisa_kelebihan_bayar_formatted }}</dd>
+                                    <dd class="font-bold text-amber-600">{{ $jamaah->sisa_kelebihan_bayar_formatted }}
+                                    </dd>
                                 </div>
                             @endif
                             <div class="flex justify-between text-sm border-b border-gray-100 pb-2">
                                 <dt class="text-gray-500">Diskon</dt>
                                 <dd class="font-medium text-gray-700">
                                     @if ($jamaah->diskon)
-                                        {{ $jamaah->diskon->nama_diskon }} <span
-                                            class="text-yellow-600">(-{{ $jamaah->diskon->nilai_diskon_formatted }})</span>@else{{ $jamaah->nilai_diskon_formatted ?? 'Rp 0' }}
+                                        {{ $jamaah->diskon->nama_diskon }}
+                                        <span
+                                            class="text-yellow-600">(-{{ $jamaah->diskon->nilai_diskon_formatted }})</span>
+                                    @else
+                                        {{ $jamaah->nilai_diskon_formatted ?? 'Rp 0' }}
                                     @endif
                                 </dd>
                             </div>
@@ -421,8 +484,9 @@
                     {{-- UPGRADE HOTEL --}}
                     @if ($jamaah->upgradeHotels->count() > 0 || $jamaah->total_upgrade_hotel_gabungan > 0)
                         <div class="bg-orange-50 rounded-xl p-5 border border-orange-200 lg:col-span-2">
-                            <h6 class="text-sm font-semibold text-gray-700 mb-4 flex items-center"><i
-                                    class="fas fa-hotel text-orange-500 mr-2"></i> Upgrade Hotel & Kamar</h6>
+                            <h6 class="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                                <i class="fas fa-hotel text-orange-500 mr-2"></i> Upgrade Hotel & Kamar
+                            </h6>
 
                             <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
                                 <div class="bg-white rounded-lg p-3 border border-orange-200 text-center">
@@ -432,7 +496,8 @@
                                 </div>
                                 <div class="bg-white rounded-lg p-3 border border-purple-200 text-center">
                                     <p class="text-xs text-gray-500">Share Keluarga</p>
-                                    <p class="text-sm font-bold text-purple-600">Rp
+                                    <p class="text-sm font-bold text-purple-600">
+                                        Rp
                                         {{ number_format(max(0, $jamaah->total_upgrade_hotel_gabungan - $jamaah->total_upgrade_hotel), 0, ',', '.') }}
                                     </p>
                                 </div>
@@ -445,8 +510,9 @@
 
                             @if ($jamaah->upgradeHotels->count() > 0)
                                 <div class="mb-4">
-                                    <h6 class="text-xs font-semibold text-gray-600 mb-2 flex items-center"><i
-                                            class="fas fa-user mr-1 text-orange-500"></i> Upgrade Personal Jamaah</h6>
+                                    <h6 class="text-xs font-semibold text-gray-600 mb-2 flex items-center">
+                                        <i class="fas fa-user mr-1 text-orange-500"></i> Upgrade Personal Jamaah
+                                    </h6>
                                     <div class="overflow-x-auto">
                                         <table class="w-full text-sm bg-white rounded-lg overflow-hidden">
                                             <thead class="bg-gray-100">
@@ -475,7 +541,8 @@
                                                 @foreach ($jamaah->upgradeHotels as $idx => $upgrade)
                                                     <tr class="hover:bg-gray-50">
                                                         <td class="px-3 py-2 text-gray-500">{{ $idx + 1 }}</td>
-                                                        <td class="px-3 py-2"><span
+                                                        <td class="px-3 py-2">
+                                                            <span
                                                                 class="font-medium text-gray-700">{{ $upgrade->hotel->nama_hotel ?? '-' }}</span>
                                                             <p class="text-xs text-gray-400">
                                                                 {{ $upgrade->hotel->kota ?? '' }}</p>
@@ -494,8 +561,8 @@
                                             <tfoot class="bg-orange-100 border-t-2 border-orange-300">
                                                 <tr>
                                                     <td colspan="5"
-                                                        class="px-3 py-2 text-right font-bold text-gray-700">TOTAL
-                                                        PERSONAL</td>
+                                                        class="px-3 py-2 text-right font-bold text-gray-700">TOTAL PERSONAL
+                                                    </td>
                                                     <td class="px-3 py-2 text-right font-bold text-orange-700">
                                                         {{ $jamaah->total_upgrade_hotel_formatted }}</td>
                                                 </tr>
@@ -507,7 +574,8 @@
 
                             @if ($jamaah->id_keluarga && $jamaah->keluarga && $jamaah->keluarga->upgradeHotels->count() > 0)
                                 <div class="bg-purple-100 rounded-lg p-3 border border-purple-300">
-                                    <p class="text-xs text-purple-700"><i class="fas fa-info-circle mr-1"></i>
+                                    <p class="text-xs text-purple-700">
+                                        <i class="fas fa-info-circle mr-1"></i>
                                         Upgrade hotel keluarga sebesar <span
                                             class="font-bold">{{ $jamaah->keluarga->total_upgrade_hotel_formatted }}</span>
                                         dibagi rata ke <span class="font-bold">{{ $jamaah->keluarga->jamaahs->count() }}
@@ -522,10 +590,34 @@
 
                     <!-- Dokumen -->
                     <div class="bg-gray-50 rounded-xl p-5 border border-gray-100 lg:col-span-2">
-                        <h6 class="text-sm font-semibold text-gray-700 mb-4 flex items-center"><i
-                                class="fas fa-folder-open text-yellow-500 mr-2"></i> Dokumen</h6>
+                        <h6 class="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                            <i class="fas fa-folder-open text-yellow-500 mr-2"></i> Dokumen
+                        </h6>
                         <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-                            @php $docs = [['label' => 'KTP / KK', 'url' => $jamaah->file_ktp_kk_url, 'type' => $jamaah->file_ktp_kk_type], ['label' => 'Vaksin', 'url' => $jamaah->file_vaksin_url, 'type' => $jamaah->file_vaksin_type], ['label' => 'Visa', 'url' => $jamaah->file_visa_url, 'type' => $jamaah->file_visa_type], ['label' => 'Passport', 'url' => $jamaah->file_paspor_url, 'type' => $jamaah->file_paspor_type]]; @endphp
+                            @php
+                                $docs = [
+                                    [
+                                        'label' => 'KTP / KK',
+                                        'url' => $jamaah->file_ktp_kk_url,
+                                        'type' => $jamaah->file_ktp_kk_type,
+                                    ],
+                                    [
+                                        'label' => 'Vaksin',
+                                        'url' => $jamaah->file_vaksin_url,
+                                        'type' => $jamaah->file_vaksin_type,
+                                    ],
+                                    [
+                                        'label' => 'Visa',
+                                        'url' => $jamaah->file_visa_url,
+                                        'type' => $jamaah->file_visa_type,
+                                    ],
+                                    [
+                                        'label' => 'Passport',
+                                        'url' => $jamaah->file_paspor_url,
+                                        'type' => $jamaah->file_paspor_type,
+                                    ],
+                                ];
+                            @endphp
                             @foreach ($docs as $doc)
                                 <div class="bg-white rounded-lg p-3 border border-gray-200 text-center">
                                     <p class="text-xs text-gray-500 mb-2">{{ $doc['label'] }}</p>
@@ -533,14 +625,18 @@
                                         <a href="{{ $doc['url'] }}" target="_blank"
                                             class="inline-flex items-center justify-center w-24 h-24 bg-gray-100 rounded-lg mx-auto border border-gray-200 hover:shadow-lg transition">
                                             @if ($doc['type'] == 'pdf')
-                                            <i class="fas fa-file-pdf text-5xl text-red-500"></i>@else<img
-                                                    src="{{ $doc['url'] }}" alt="{{ $doc['label'] }}"
+                                                <i class="fas fa-file-pdf text-5xl text-red-500"></i>
+                                            @else
+                                                <img src="{{ $doc['url'] }}" alt="{{ $doc['label'] }}"
                                                     class="w-24 h-24 object-cover rounded-lg">
                                             @endif
                                         </a>
-                                        <p class="text-xs text-gray-400 mt-2"><a href="{{ $doc['url'] }}"
-                                                target="_blank" class="text-blue-500 hover:text-blue-700"><i
-                                                    class="fas fa-eye mr-1"></i> Lihat</a></p>
+                                        <p class="text-xs text-gray-400 mt-2">
+                                            <a href="{{ $doc['url'] }}" target="_blank"
+                                                class="text-blue-500 hover:text-blue-700">
+                                                <i class="fas fa-eye mr-1"></i> Lihat
+                                            </a>
+                                        </p>
                                     @else
                                         <div
                                             class="w-24 h-24 bg-gray-100 rounded-lg mx-auto flex items-center justify-center border border-gray-200">
@@ -555,15 +651,17 @@
 
                     @if ($jamaah->catatan_tambahan)
                         <div class="bg-gray-50 rounded-xl p-5 border border-gray-100 lg:col-span-2">
-                            <h6 class="text-sm font-semibold text-gray-700 mb-3 flex items-center"><i
-                                    class="fas fa-align-left text-yellow-500 mr-2"></i> Catatan Tambahan</h6>
+                            <h6 class="text-sm font-semibold text-gray-700 mb-3 flex items-center">
+                                <i class="fas fa-align-left text-yellow-500 mr-2"></i> Catatan Tambahan
+                            </h6>
                             <p class="text-sm text-gray-600 leading-relaxed">{{ $jamaah->catatan_tambahan }}</p>
                         </div>
                     @endif
 
                     <div class="bg-gray-50 rounded-xl p-5 border border-gray-100 lg:col-span-2">
-                        <h6 class="text-sm font-semibold text-gray-700 mb-4 flex items-center"><i
-                                class="fas fa-calendar-alt text-yellow-500 mr-2"></i> Informasi Sistem</h6>
+                        <h6 class="text-sm font-semibold text-gray-700 mb-4 flex items-center">
+                            <i class="fas fa-calendar-alt text-yellow-500 mr-2"></i> Informasi Sistem
+                        </h6>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div class="flex justify-between text-sm">
                                 <dt class="text-gray-500">Dibuat Pada</dt>

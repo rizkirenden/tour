@@ -122,18 +122,11 @@
                                     class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm wajib-pribadi"
                                     required>
                                     <option value="">Pilih Status</option>
-                                    <option value="Belum Kawin"
-                                        {{ old('status_kawin', $jamaah->status_kawin) == 'Belum Kawin' ? 'selected' : '' }}>
-                                        Belum Kawin</option>
-                                    <option value="Kawin"
-                                        {{ old('status_kawin', $jamaah->status_kawin) == 'Kawin' ? 'selected' : '' }}>
-                                        Kawin</option>
-                                    <option value="Cerai Hidup"
-                                        {{ old('status_kawin', $jamaah->status_kawin) == 'Cerai Hidup' ? 'selected' : '' }}>
-                                        Cerai Hidup</option>
-                                    <option value="Cerai Mati"
-                                        {{ old('status_kawin', $jamaah->status_kawin) == 'Cerai Mati' ? 'selected' : '' }}>
-                                        Cerai Mati</option>
+                                    @foreach (['Belum Kawin', 'Kawin', 'Cerai Hidup', 'Cerai Mati'] as $sk)
+                                        <option value="{{ $sk }}"
+                                            {{ old('status_kawin', $jamaah->status_kawin) == $sk ? 'selected' : '' }}>
+                                            {{ $sk }}</option>
+                                    @endforeach
                                 </select>
                                 @error('status_kawin')
                                     <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
@@ -185,7 +178,6 @@
                                 required>{{ old('alamat', $jamaah->alamat) }}</textarea>
                         </div>
 
-                        {{-- ✅ PROVINSI DITAMBAHKAN SEBELUM KOTA/KABUPATEN --}}
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1.5">
@@ -275,21 +267,31 @@
                         <h6 class="text-sm font-semibold text-gray-700 mb-4 flex items-center">
                             <i class="fas fa-plane text-yellow-500 mr-2"></i> Informasi Produk & Keberangkatan
                         </h6>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1.5">
-                                    Produk Paket <span class="text-red-500">*</span>
-                                </label>
+
+                        <div id="flowProdukError" class="hidden mb-3 bg-red-50 border border-red-200 rounded-xl p-3">
+                            <p class="text-sm text-red-600 flex items-start">
+                                <i class="fas fa-exclamation-triangle mt-0.5 mr-2"></i>
+                                <span id="flowProdukErrorText">Lengkapi langkah produk & keberangkatan.</span>
+                            </p>
+                        </div>
+
+                        <div class="space-y-4">
+                            {{-- STEP 1: PRODUK --}}
+                            <div class="border rounded-xl p-4 bg-white">
+                                <div class="flex items-center gap-2 mb-2">
+                                    <span
+                                        class="w-6 h-6 rounded-full bg-yellow-500 text-white text-xs flex items-center justify-center font-bold">1</span>
+                                    <label class="font-semibold text-sm text-gray-700">Pilih Produk <span
+                                            class="text-red-500">*</span></label>
+                                </div>
                                 <select name="produk_paket" id="produk_paket"
                                     class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm"
                                     required>
                                     <option value="">-- Pilih Produk Paket --</option>
                                     @foreach ($produkPakets as $produk)
                                         <option value="{{ $produk->nama_produk }}"
-                                            data-kode="{{ $produk->kode_produk ?? 'PKT' }}"
                                             {{ old('produk_paket', $jamaah->produk_paket) == $produk->nama_produk ? 'selected' : '' }}>
-                                            {{ $produk->nama_produk }}
-                                            ({{ $produk->durasi_hari }} Hari)
+                                            {{ $produk->nama_produk }}{{ $produk->durasi_hari ? ' (' . $produk->durasi_hari . ' Hari)' : '' }}
                                         </option>
                                     @endforeach
                                 </select>
@@ -297,102 +299,99 @@
                                     <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
                                 @enderror
                             </div>
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1.5">ID Keberangkatan</label>
-                                <input type="text" name="id_keberangkatan" id="id_keberangkatan"
-                                    value="{{ old('id_keberangkatan', $jamaah->id_keberangkatan) }}"
-                                    class="w-full px-4 py-2 border border-gray-200 rounded-xl bg-gray-100 text-sm cursor-not-allowed"
-                                    readonly>
-                            </div>
-                        </div>
-                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1.5">
-                                    Kota Asal <span class="text-red-500">*</span>
-                                </label>
-                                <select name="kota_asal" id="kota_asal"
-                                    class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm"
-                                    required>
-                                    <option value="">-- Pilih Kota Asal --</option>
-                                    @foreach ($kotaAsals as $kota)
-                                        <option value="{{ $kota->nama_kota }}" data-pulau="{{ $kota->pulau }}"
-                                            data-bandara="{{ $kota->bandara_terdekat }}"
-                                            {{ old('kota_asal', $jamaah->kota_asal) == $kota->nama_kota ? 'selected' : '' }}>
-                                            {{ $kota->nama_kota }} - {{ $kota->provinsi ?? '' }}
-                                        </option>
-                                    @endforeach
+
+                            {{-- STEP 2: BULAN KEBERANGKATAN --}}
+                            <div id="stepBulan" class="border rounded-xl p-4 bg-white hidden">
+                                <div class="flex items-center gap-2 mb-2">
+                                    <span
+                                        class="w-6 h-6 rounded-full bg-yellow-500 text-white text-xs flex items-center justify-center font-bold">2</span>
+                                    <label class="font-semibold text-sm text-gray-700">Pilih Bulan Keberangkatan <span
+                                            class="text-red-500">*</span></label>
+                                </div>
+                                <select id="bulan_keberangkatan_key"
+                                    class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm">
+                                    <option value="">-- Pilih Bulan --</option>
                                 </select>
+                                <p id="loadingBulan" class="text-xs text-gray-500 mt-1 hidden"><i
+                                        class="fas fa-spinner fa-spin mr-1"></i> Memuat bulan...</p>
+                                <p id="emptyBulan" class="text-xs text-red-500 mt-1 hidden">Tidak ada bulan tersedia untuk
+                                    produk ini.</p>
+                            </div>
+
+                            {{-- STEP 3: PERIODE HARGA --}}
+                            <div id="stepPeriodeHarga" class="border rounded-xl p-4 bg-white hidden">
+                                <div class="flex items-center gap-2 mb-2">
+                                    <span
+                                        class="w-6 h-6 rounded-full bg-yellow-500 text-white text-xs flex items-center justify-center font-bold">3</span>
+                                    <label class="font-semibold text-sm text-gray-700">Pilih Periode Harga <span
+                                            class="text-red-500">*</span></label>
+                                </div>
+                                <select id="periode_harga_key"
+                                    class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm">
+                                    <option value="">-- Pilih Periode Harga --</option>
+                                </select>
+                                <p id="loadingPeriode" class="text-xs text-gray-500 mt-1 hidden"><i
+                                        class="fas fa-spinner fa-spin mr-1"></i> Memuat periode harga...</p>
+                                <p id="emptyPeriode" class="text-xs text-red-500 mt-1 hidden">Tidak ada periode harga
+                                    untuk keberangkatan ini.</p>
+                            </div>
+
+                            {{-- STEP 4: KOTA ASAL --}}
+                            <div id="stepKota" class="border rounded-xl p-4 bg-white hidden">
+                                <div class="flex items-center gap-2 mb-2">
+                                    <span
+                                        class="w-6 h-6 rounded-full bg-yellow-500 text-white text-xs flex items-center justify-center font-bold">4</span>
+                                    <label class="font-semibold text-sm text-gray-700">Pilih Kota Asal <span
+                                            class="text-red-500">*</span></label>
+                                </div>
+                                <select name="kota_asal" id="kota_asal"
+                                    class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm">
+                                    <option value="">-- Pilih Kota Asal --</option>
+                                </select>
+                                <p id="loadingKota" class="text-xs text-gray-500 mt-1 hidden"><i
+                                        class="fas fa-spinner fa-spin mr-1"></i> Memuat kota...</p>
                                 @error('kota_asal')
                                     <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
                                 @enderror
                             </div>
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1.5">Pulau</label>
-                                <input type="text" name="pulau" id="pulau"
-                                    value="{{ old('pulau', $jamaah->pulau) }}"
-                                    class="w-full px-4 py-2 border border-gray-200 rounded-xl bg-gray-100 text-sm cursor-not-allowed"
-                                    readonly>
-                            </div>
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1.5">Bandara Keberangkatan</label>
-                                <input type="text" name="bandara_keberangkatan" id="bandara_keberangkatan"
-                                    value="{{ old('bandara_keberangkatan', $jamaah->bandara_keberangkatan) }}"
-                                    class="w-full px-4 py-2 border border-gray-200 rounded-xl bg-gray-100 text-sm cursor-not-allowed"
-                                    readonly>
-                            </div>
-                        </div>
 
-                        <div class="mt-4">
-                            <label class="block text-sm font-medium text-gray-700 mb-1.5">
-                                Bulan & Tahun Keberangkatan <span class="text-red-500">*</span>
-                            </label>
+                            {{-- STEP 5: HARGA --}}
+                            <div id="stepHarga" class="border-2 border-yellow-400 rounded-xl p-4 bg-yellow-50 hidden">
+                                <div class="flex items-center gap-2 mb-3">
+                                    <span
+                                        class="w-6 h-6 rounded-full bg-green-500 text-white text-xs flex items-center justify-center font-bold">5</span>
+                                    <label class="font-semibold text-sm text-gray-700">Harga</label>
+                                </div>
+                                <div id="hargaContent" class="space-y-2 text-sm"></div>
+                            </div>
 
                             <div id="placeholder-belum-pilih"
-                                class="bg-gray-50 rounded-xl p-4 border border-gray-200 text-center hidden">
-                                <p class="text-sm text-gray-400">
-                                    <i class="fas fa-info-circle mr-1"></i>
-                                    Pilih produk paket terlebih dahulu
-                                </p>
+                                class="bg-gray-50 rounded-xl p-4 border border-gray-200 text-center">
+                                <p class="text-sm text-gray-400"><i class="fas fa-info-circle mr-1"></i> Pilih produk
+                                    paket terlebih dahulu</p>
                             </div>
-
-                            <div id="step-1-container" class="mb-3">
-                                <label class="block text-xs font-medium text-gray-600 mb-1.5">
-                                    <i class="fas fa-calendar text-yellow-500 mr-1"></i>
-                                    Langkah 1: Pilih Tahun
-                                </label>
-                                <select id="filter-tahun"
-                                    class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm">
-                                    <option value="">-- Memuat... --</option>
-                                </select>
-                                <p class="text-xs text-gray-400 mt-1">
-                                    <i class="fas fa-info-circle mr-1"></i>
-                                    Pilih tahun terlebih dahulu untuk melihat bulan keberangkatan yang tersedia
-                                </p>
-                            </div>
-
-                            <div id="step-2-container" class="hidden">
-                                <label class="block text-xs font-medium text-gray-600 mb-1.5">
-                                    <i class="fas fa-plane text-yellow-500 mr-1"></i>
-                                    Langkah 2: Pilih Bulan Keberangkatan
-                                </label>
-                                <div id="keberangkatan-container" class="space-y-3">
-                                    <div class="bg-gray-50 rounded-xl p-4 border border-gray-200 text-center">
-                                        <p class="text-sm text-gray-400">
-                                            <i class="fas fa-info-circle mr-1"></i>
-                                            Pilih tahun terlebih dahulu
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <p class="text-xs text-gray-400 mt-1">
-                                <i class="fas fa-info-circle mr-1"></i>
-                                Pilih salah satu keberangkatan. Harga bisa diambil dari bulan/tahun berbeda.
-                            </p>
-                            @error('keberangkatan_data')
-                                <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
-                            @enderror
                         </div>
+
+                        <input type="hidden" name="pulau" id="pulau" value="{{ old('pulau', $jamaah->pulau) }}">
+                        <input type="hidden" name="bandara_keberangkatan" id="bandara_keberangkatan"
+                            value="{{ old('bandara_keberangkatan', $jamaah->bandara_keberangkatan) }}">
+                        <input type="hidden" name="bulan_keberangkatan" id="bulan_keberangkatan_hidden"
+                            value="{{ old('bulan_keberangkatan', $jamaah->bulan_keberangkatan) }}">
+                        <input type="hidden" name="tahun_keberangkatan" id="tahun_keberangkatan_hidden"
+                            value="{{ old('tahun_keberangkatan', $jamaah->tahun_keberangkatan) }}">
+
+                        <div class="mt-4">
+                            <label class="block text-sm font-medium text-gray-700 mb-1.5">ID Keberangkatan <span
+                                    class="text-gray-400 text-xs">(otomatis)</span></label>
+                            <input type="text" name="id_keberangkatan" id="id_keberangkatan"
+                                value="{{ old('id_keberangkatan', $jamaah->id_keberangkatan) }}"
+                                class="w-full px-4 py-2 border border-gray-200 rounded-xl bg-gray-100 text-sm cursor-not-allowed"
+                                readonly>
+                        </div>
+
+                        @error('keberangkatan_data')
+                            <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                        @enderror
                     </div>
 
                     <!-- Agent & Pembuatan passport -->
@@ -668,14 +667,12 @@
                                 <div class="flex-1">
                                     <input type="file" name="file_ktp_kk" id="file_ktp_kk"
                                         accept=".pdf,.jpg,.jpeg,.png"
-                                        class="w-full px-3 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-medium file:bg-yellow-50 file:text-yellow-700 hover:file:bg-yellow-100"
+                                        class="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm"
                                         onchange="previewFile(this, 'preview_ktp_kk')">
                                     <p class="text-xs text-gray-400 mt-1">Kosongkan jika tidak ingin mengganti</p>
                                 </div>
                                 <div id="preview_ktp_kk"
                                     class="hidden flex items-center gap-2 px-3 py-2 bg-green-50 rounded-lg border border-green-200">
-                                    <i class="fas fa-check-circle text-green-500"></i>
-                                    <span class="text-sm text-green-700" id="preview_ktp_kk_name"></span>
                                 </div>
                             </div>
                         </div>
@@ -703,14 +700,12 @@
                                 <div class="flex-1">
                                     <input type="file" name="file_vaksin" id="file_vaksin"
                                         accept=".pdf,.jpg,.jpeg,.png"
-                                        class="w-full px-3 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-medium file:bg-yellow-50 file:text-yellow-700 hover:file:bg-yellow-100"
+                                        class="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm"
                                         onchange="previewFile(this, 'preview_vaksin')">
                                     <p class="text-xs text-gray-400 mt-1">Kosongkan jika tidak ingin mengganti</p>
                                 </div>
                                 <div id="preview_vaksin"
                                     class="hidden flex items-center gap-2 px-3 py-2 bg-green-50 rounded-lg border border-green-200">
-                                    <i class="fas fa-check-circle text-green-500"></i>
-                                    <span class="text-sm text-green-700" id="preview_vaksin_name"></span>
                                 </div>
                             </div>
                         </div>
@@ -737,14 +732,12 @@
                             <div class="flex items-center gap-4">
                                 <div class="flex-1">
                                     <input type="file" name="file_visa" id="file_visa" accept=".pdf,.jpg,.jpeg,.png"
-                                        class="w-full px-3 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-medium file:bg-yellow-50 file:text-yellow-700 hover:file:bg-yellow-100"
+                                        class="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm"
                                         onchange="previewFile(this, 'preview_visa')">
                                     <p class="text-xs text-gray-400 mt-1">Kosongkan jika tidak ingin mengganti</p>
                                 </div>
                                 <div id="preview_visa"
                                     class="hidden flex items-center gap-2 px-3 py-2 bg-green-50 rounded-lg border border-green-200">
-                                    <i class="fas fa-check-circle text-green-500"></i>
-                                    <span class="text-sm text-green-700" id="preview_visa_name"></span>
                                 </div>
                             </div>
                         </div>
@@ -772,14 +765,12 @@
                                 <div class="flex-1">
                                     <input type="file" name="file_paspor" id="file_paspor"
                                         accept=".pdf,.jpg,.jpeg,.png"
-                                        class="w-full px-3 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-medium file:bg-yellow-50 file:text-yellow-700 hover:file:bg-yellow-100"
+                                        class="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm"
                                         onchange="previewFile(this, 'preview_paspor')">
                                     <p class="text-xs text-gray-400 mt-1">Kosongkan jika tidak ingin mengganti</p>
                                 </div>
                                 <div id="preview_paspor"
                                     class="hidden flex items-center gap-2 px-3 py-2 bg-green-50 rounded-lg border border-green-200">
-                                    <i class="fas fa-check-circle text-green-500"></i>
-                                    <span class="text-sm text-green-700" id="preview_paspor_name"></span>
                                 </div>
                             </div>
                         </div>
@@ -792,8 +783,7 @@
                         </h6>
                         <div>
                             <label class="block text-sm font-medium text-gray-700 mb-1.5">Catatan</label>
-                            <textarea name="catatan_tambahan" rows="2"
-                                class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm">{{ old('catatan_tambahan', $jamaah->catatan_tambahan) }}</textarea>
+                            <textarea name="catatan_tambahan" rows="2" class="w-full px-4 py-2 border border-gray-200 rounded-xl text-sm">{{ old('catatan_tambahan', $jamaah->catatan_tambahan) }}</textarea>
                         </div>
                     </div>
 
@@ -816,19 +806,32 @@
 
 @push('scripts')
     <script>
-        var globalKeberangkatanList = [];
-        var globalHargaBulananList = [];
-        var globalSelectedData = @json(old('keberangkatan_data', $selectedKeberangkatan ?? []));
+        /* ==========================================================
+         * PREFILL DARI DATA JAMAAH (untuk mode EDIT)
+         * ========================================================== */
+        var PRE_FILL = {
+            produk: @json(old('produk_paket', $jamaah->produk_paket)),
+            kota_nama: @json($jamaah->kota_asal),
+            keberangkatan: @json((int) ($selectedKeberangkatan[0]['id_produk_keberangkatan'] ?? 0)),
+            bulan_harga: @json((int) ($selectedKeberangkatan[0]['bulan_harga'] ?? 0)),
+            tahun_harga: @json((int) ($selectedKeberangkatan[0]['tahun_harga'] ?? 0)),
+            harga_id: @json((int) ($selectedKeberangkatan[0]['id_produk_harga_bulanan'] ?? 0)),
+        };
 
-        var JAMAHA_ID = {{ $jamaah->id_jamaah }};
+        var flowSelectedProduk = '';
+        var flowSelectedKeberangkatanId = '';
+        var flowSelectedBulanLabel = '';
+        var flowSelectedPeriodeKey = '';
+        var flowSelectedPeriodeLabel = '';
+        var flowSelectedKotaId = '';
+        var flowSelectedKotaNama = '';
+        var flowSelectedPulau = '';
+        var flowSelectedBandara = '';
+        var flowHargaData = null;
 
-        var OLD_ID_HARGA = (globalSelectedData && globalSelectedData[0]) ?
-            parseInt(globalSelectedData[0].id_produk_harga_bulanan || 0) : 0;
-        var OLD_ID_KEBERANGKATAN = (globalSelectedData && globalSelectedData[0]) ?
-            parseInt(globalSelectedData[0].id_produk_keberangkatan || 0) : 0;
-
-        var EXISTING_UPGRADE_HOTELS = @json($selectedUpgradeHotels ?? []);
-
+        /* ==========================================================
+         * HELPER UMUM
+         * ========================================================== */
         function formatRupiah(element) {
             let raw = element.value.replace(/[^,\d]/g, '');
             if (raw === '') {
@@ -840,34 +843,30 @@
         }
 
         function clearZero(element) {
-            if (element.value === '0' || element.value === '0.000' || element.value === '') {
-                element.value = '';
-            }
+            if (element.value === '0' || element.value === '0.000' || element.value === '') element.value = '';
         }
 
         function formatRupiahKamar(input) {
-            let value = input.value.replace(/[^,\d]/g, '').replace(/^Rp\s*/, '').replace(/\./g, '');
-            if (value === '' || isNaN(value)) value = '0';
-            const number = parseInt(value);
-            input.value = 'Rp ' + number.toLocaleString('id-ID');
+            let v = input.value.replace(/[^,\d]/g, '').replace(/^Rp\s*/, '').replace(/\./g, '');
+            if (v === '' || isNaN(v)) v = '0';
+            input.value = 'Rp ' + parseInt(v).toLocaleString('id-ID');
         }
 
         function hitungSubtotalPax(item) {
             const cb = item.querySelector('.kamar-checkbox');
             if (!cb || !cb.checked) return 0;
-
-            const hargaPerPax = parseInt((item.querySelector('.kamar-harga-pax').value || '')
-                .replace(/^Rp\s*/, '').replace(/\./g, '')) || 0;
+            const hargaPerPax = parseInt((item.querySelector('.kamar-harga-pax').value || '').replace(/^Rp\s*/, '').replace(
+                /\./g, '')) || 0;
             const jumlahPax = parseInt(item.querySelector('.kamar-jumlah-pax').value) || 1;
-
             const subtotal = hargaPerPax * jumlahPax;
-
             const previewEl = item.querySelector('.subtotal-value');
             if (previewEl) previewEl.textContent = 'Rp ' + subtotal.toLocaleString('id-ID');
-
             return subtotal;
         }
 
+        /* ==========================================================
+         * VALIDASI
+         * ========================================================== */
         function validateInformasiPribadi() {
             var fields = document.querySelectorAll('.wajib-pribadi');
             var labels = {
@@ -887,10 +886,8 @@
                 kelurahan: 'Kelurahan / Desa'
             };
             var missing = [];
-
             fields.forEach(function(field) {
-                var val = (field.value || '').trim();
-                if (!val) {
+                if (!(field.value || '').trim()) {
                     field.classList.add('border-red-500', 'ring-2', 'ring-red-300');
                     field.classList.remove('border-gray-200');
                     if (labels[field.name]) missing.push(labels[field.name]);
@@ -899,10 +896,8 @@
                     field.classList.add('border-gray-200');
                 }
             });
-
             var errorBox = document.getElementById('infoPribadiError');
             var errorText = document.getElementById('infoPribadiErrorText');
-
             if (missing.length > 0) {
                 errorText.textContent = 'Field wajib belum diisi: ' + missing.join(', ') + '.';
                 errorBox.classList.remove('hidden');
@@ -916,16 +911,40 @@
                 }
                 return false;
             }
-
             errorBox.classList.add('hidden');
             return true;
         }
 
+        function validateFlowProduk() {
+            var errorBox = document.getElementById('flowProdukError');
+            var errorText = document.getElementById('flowProdukErrorText');
+            var missing = [];
+            if (!flowSelectedProduk) missing.push('Produk');
+            if (!flowSelectedKeberangkatanId) missing.push('Bulan Keberangkatan');
+            if (!flowSelectedPeriodeKey) missing.push('Periode Harga');
+            if (!flowSelectedKotaId) missing.push('Kota Asal');
+            if (!flowHargaData || !flowHargaData.success) missing.push('Harga');
+            if (missing.length > 0) {
+                errorText.textContent = 'Field wajib belum diisi: ' + missing.join(', ') + '.';
+                errorBox.classList.remove('hidden');
+                var stepEl = document.getElementById('produk_paket');
+                if (stepEl) stepEl.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'center'
+                });
+                return false;
+            }
+            errorBox.classList.add('hidden');
+            return true;
+        }
+
+        /* ==========================================================
+         * TOGGLE PENDAMPINGAN
+         * ========================================================== */
         function togglePembuatanPassport() {
             var isYa = document.querySelector('input[name="is_pembuatan_passport"]:checked');
             var container = document.getElementById('feePetugasContainer');
             var petugasInput = document.getElementById('pendampingan_fee_petugas');
-
             if (isYa && isYa.value === '1') {
                 container.classList.remove('hidden');
                 container.style.display = 'block';
@@ -942,46 +961,36 @@
             var petugasInput = document.getElementById('pendampingan_fee_petugas');
             var totalDisplay = document.getElementById('totalPendampinganDisplay');
             var isYa = document.querySelector('input[name="is_pembuatan_passport"]:checked');
-
             if (feeInput && totalDisplay) {
                 var fee = parseInt(feeInput.value.replace(/\./g, '')) || 0;
-                var petugas = 0;
-                if (isYa && isYa.value === '1' && petugasInput) {
-                    petugas = parseInt(petugasInput.value.replace(/\./g, '')) || 0;
-                }
+                var petugas = (isYa && isYa.value === '1' && petugasInput) ? (parseInt(petugasInput.value.replace(/\./g,
+                    '')) || 0) : 0;
                 totalDisplay.textContent = 'Rp ' + (fee + petugas).toLocaleString('id-ID');
             }
         }
 
+        /* ==========================================================
+         * PREVIEW FILE
+         * ========================================================== */
         function previewFile(input, previewId) {
             var preview = document.getElementById(previewId);
-            var nameSpan = document.getElementById(previewId + '_name');
-
             if (input.files && input.files[0]) {
                 var file = input.files[0];
                 var ext = file.name.split('.').pop().toLowerCase();
                 var isPDF = ext === 'pdf';
                 var isImage = ['jpg', 'jpeg', 'png'].includes(ext);
-
                 if (isPDF || isImage) {
                     preview.classList.remove('hidden');
-                    if (nameSpan) {
-                        nameSpan.textContent = file.name + ' (' + (file.size / 1024).toFixed(1) + ' KB)';
-                    }
                     if (isImage) {
                         var reader = new FileReader();
                         reader.onload = function(e) {
-                            preview.innerHTML = `
-                                <img src="${e.target.result}" class="w-16 h-16 object-cover rounded-lg border border-gray-200">
-                                <span class="text-sm text-green-700 ml-2">${file.name}</span>
-                            `;
+                            preview.innerHTML =
+                                `<img src="${e.target.result}" class="w-16 h-16 object-cover rounded-lg border border-gray-200"><span class="text-sm text-green-700 ml-2">${file.name}</span>`;
                         };
                         reader.readAsDataURL(file);
                     } else {
-                        preview.innerHTML = `
-                            <i class="fas fa-file-pdf text-3xl text-red-500"></i>
-                            <span class="text-sm text-green-700 ml-2">${file.name}</span>
-                        `;
+                        preview.innerHTML =
+                            `<i class="fas fa-file-pdf text-3xl text-red-500"></i><span class="text-sm text-green-700 ml-2">${file.name}</span>`;
                     }
                 } else {
                     preview.classList.add('hidden');
@@ -991,343 +1000,353 @@
             }
         }
 
-        function loadKeberangkatan() {
-            var produkPaket = document.getElementById('produk_paket');
-            var tahunSelect = document.getElementById('filter-tahun');
-            var step1Container = document.getElementById('step-1-container');
-            var step2Container = document.getElementById('step-2-container');
-            var placeholder = document.getElementById('placeholder-belum-pilih');
-            var container = document.getElementById('keberangkatan-container');
+        /* ==========================================================
+         * FLOW: Produk -> Bulan -> Periode Harga -> Kota -> Harga
+         * ========================================================== */
 
-            tahunSelect.innerHTML = '<option value="">-- Pilih Tahun --</option>';
-            step1Container.classList.add('hidden');
-            step2Container.classList.add('hidden');
-            container.innerHTML = '';
-
-            if (!produkPaket.value) {
-                placeholder.classList.remove('hidden');
+        async function loadFlowProduk() {
+            var produk = document.getElementById('produk_paket');
+            if (!produk || !produk.value) {
+                document.getElementById('placeholder-belum-pilih').classList.remove('hidden');
                 return;
             }
-
-            placeholder.classList.add('hidden');
-            step1Container.classList.remove('hidden');
-            tahunSelect.innerHTML = '<option value="">-- Memuat... --</option>';
-
-            fetch(
-                    `{{ route('transaksional.jamaah.keberangkatan-by-produk') }}?produk_paket=${encodeURIComponent(produkPaket.value)}&exclude_jamaah_id=${JAMAHA_ID}`
-                )
-                .then(res => res.json())
-                .then(data => {
-                    if (!data.success || !data.keberangkatan || data.keberangkatan.length === 0) {
-                        tahunSelect.innerHTML = '<option value="">-- Tidak ada data --</option>';
-                        return;
-                    }
-
-                    globalKeberangkatanList = data.keberangkatan;
-                    globalHargaBulananList = data.harga_bulanan || [];
-
-                    var tahunSet = new Set();
-                    globalKeberangkatanList.forEach(k => tahunSet.add(parseInt(k.tahun)));
-                    var tahunList = Array.from(tahunSet).sort((a, b) => a - b);
-
-                    tahunSelect.innerHTML = '<option value="">-- Pilih Tahun --</option>';
-                    tahunList.forEach(tahun => {
-                        var option = document.createElement('option');
-                        option.value = tahun;
-                        option.textContent = tahun;
-                        tahunSelect.appendChild(option);
-                    });
-
-                    if (globalSelectedData && globalSelectedData.length > 0) {
-                        var oldItem = globalSelectedData[0];
-                        var oldTahun = parseInt(oldItem.tahun_keberangkatan);
-                        if (oldTahun && tahunList.includes(oldTahun)) {
-                            tahunSelect.value = oldTahun;
-                            renderKeberangkatanByTahun(oldTahun);
-                        }
-                    }
-                })
-                .catch(err => {
-                    console.error('Error:', err);
-                    tahunSelect.innerHTML = '<option value="">-- Gagal memuat --</option>';
-                });
+            flowSelectedProduk = produk.value;
+            await onFlowProdukChange(true);
         }
 
-        function renderKeberangkatanByTahun(tahun) {
-            var step2Container = document.getElementById('step-2-container');
-            var container = document.getElementById('keberangkatan-container');
+        async function onFlowProdukChange(fromInit) {
+            var produk = document.getElementById('produk_paket');
+            flowSelectedProduk = produk ? produk.value : '';
 
-            if (!tahun) {
-                step2Container.classList.add('hidden');
+            if (!fromInit) {
+                flowSelectedKeberangkatanId = '';
+                flowSelectedBulanLabel = '';
+                flowSelectedPeriodeKey = '';
+                flowSelectedPeriodeLabel = '';
+                flowSelectedKotaId = '';
+                flowSelectedKotaNama = '';
+                flowSelectedPulau = '';
+                flowSelectedBandara = '';
+                flowHargaData = null;
+            }
+
+            var stepBulan = document.getElementById('stepBulan');
+            var stepPeriode = document.getElementById('stepPeriodeHarga');
+            var stepKota = document.getElementById('stepKota');
+            var stepHarga = document.getElementById('stepHarga');
+            var placeholder = document.getElementById('placeholder-belum-pilih');
+            var bulanSelect = document.getElementById('bulan_keberangkatan_key');
+            var periodeSelect = document.getElementById('periode_harga_key');
+            var kotaSelect = document.getElementById('kota_asal');
+            var emptyBulan = document.getElementById('emptyBulan');
+            var loadingBulan = document.getElementById('loadingBulan');
+
+            if (stepPeriode) stepPeriode.classList.add('hidden');
+            if (stepKota) stepKota.classList.add('hidden');
+            if (stepHarga) stepHarga.classList.add('hidden');
+            if (kotaSelect) kotaSelect.innerHTML = '<option value="">-- Pilih Kota Asal --</option>';
+            if (periodeSelect) periodeSelect.innerHTML = '<option value="">-- Pilih Periode Harga --</option>';
+
+            if (!flowSelectedProduk) {
+                if (stepBulan) stepBulan.classList.add('hidden');
+                if (placeholder) placeholder.classList.remove('hidden');
                 return;
             }
 
-            step2Container.classList.remove('hidden');
-            var filtered = globalKeberangkatanList.filter(k => parseInt(k.tahun) === parseInt(tahun));
+            if (placeholder) placeholder.classList.add('hidden');
+            if (stepBulan) stepBulan.classList.remove('hidden');
+            if (bulanSelect) bulanSelect.innerHTML = '<option value="">-- Pilih Bulan --</option>';
+            if (emptyBulan) emptyBulan.classList.add('hidden');
+            if (loadingBulan) loadingBulan.classList.remove('hidden');
 
-            if (filtered.length === 0) {
-                container.innerHTML = `
-                    <div class="bg-yellow-50 rounded-xl p-4 border border-yellow-200 text-center">
-                        <p class="text-sm text-yellow-600">
-                            <i class="fas fa-exclamation-triangle mr-1"></i>
-                            Tidak ada keberangkatan di tahun ${tahun}
-                        </p>
-                    </div>`;
-                return;
-            }
+            var url = "{{ route('transaksional.jamaah.flow.bulan') }}?produk_paket=" + encodeURIComponent(
+                flowSelectedProduk);
+            try {
+                var res = await fetch(url);
+                var json = await res.json();
+                if (loadingBulan) loadingBulan.classList.add('hidden');
+                var list = json.data || [];
+                if (bulanSelect) {
+                    bulanSelect.innerHTML = '<option value="">-- Pilih Bulan --</option>';
+                    list.forEach(b => {
+                        var opt = document.createElement('option');
+                        opt.value = b.id;
+                        opt.textContent = b.label;
+                        opt.dataset.bulan = b.bulan;
+                        opt.dataset.tahun = b.tahun;
+                        opt.dataset.label = b.label;
+                        bulanSelect.appendChild(opt);
+                    });
+                }
+                if (list.length === 0 && emptyBulan) emptyBulan.classList.remove('hidden');
 
-            var selectedKeberangkatan = null;
-            var selectedItemData = null;
-            if (globalSelectedData && globalSelectedData.length > 0) {
-                selectedItemData = globalSelectedData[0];
-                var oldId = parseInt(selectedItemData.id_produk_keberangkatan);
-                selectedKeberangkatan = filtered.find(k => parseInt(k.id) === oldId) || null;
-            }
-
-            var options = '<option value="">-- Pilih Keberangkatan --</option>';
-            filtered.forEach(function(k) {
-                var isFull = k.kuota_default_is_full ? true : false;
-                var label = k.keberangkatan_formatted + ' — ' + k.harga_default_formatted;
-                if (isFull) label += ' (KUOTA PENUH)';
-                var disabled = isFull ? 'disabled' : '';
-                var selected = (selectedKeberangkatan && parseInt(selectedKeberangkatan.id) === parseInt(k.id)) ?
-                    'selected' : '';
-                options += `<option value="${k.id}" ${selected} ${disabled}>${label}</option>`;
-            });
-
-            var hargaPanelHtml = '';
-            if (selectedKeberangkatan && selectedItemData) {
-                var k = selectedKeberangkatan;
-                var currentIdHarga = selectedItemData.id_produk_harga_bulanan || '';
-                var currentHarga = parseInt(selectedItemData.harga || k.harga_default || 0);
-                var currentBulanHarga = selectedItemData.bulan_harga || k.bulan;
-                var currentTahunHarga = selectedItemData.tahun_harga || k.tahun;
-                var currentKuotaText = k.kuota_default_formatted;
-                var currentKuotaColor = k.kuota_default_is_full ? 'text-red-600' : 'text-blue-600';
-
-                if (currentIdHarga) {
-                    var match = globalHargaBulananList.find(h => parseInt(h.id) === parseInt(currentIdHarga));
-                    if (match) {
-                        currentKuotaText = match.kuota_formatted;
-                        currentKuotaColor = match.is_full ? 'text-red-600' :
-                            (match.kuota_sisa !== -1 && match.kuota_sisa <= 3 ? 'text-orange-600' : 'text-blue-600');
+                // Prefill bulan
+                if (fromInit && PRE_FILL.keberangkatan) {
+                    var found = list.find(b => parseInt(b.id) === parseInt(PRE_FILL.keberangkatan));
+                    if (found && bulanSelect) {
+                        bulanSelect.value = found.id;
+                        await onFlowBulanChange(true);
                     }
                 }
+            } catch (err) {
+                console.error(err);
+                if (loadingBulan) loadingBulan.classList.add('hidden');
+            }
+        }
 
-                var hargaOptions = '<option value="">-- Sama dengan keberangkatan (' + k.bulan_formatted +
-                    ') --</option>';
-                globalHargaBulananList.forEach(function(h) {
-                    var sel = (parseInt(h.id) === parseInt(currentIdHarga)) ? 'selected' : '';
-                    var full = h.is_full ? true : false;
-                    var dis = full ? 'disabled' : '';
-                    var kuotaLabel = h.is_full ? 'PENUH (' + h.kuota + ')' : h.kuota_formatted;
-                    var styleAttr = full ? 'style="color:#ef4444;font-style:italic;"' : '';
-                    hargaOptions += `<option value="${h.id}"
-                        data-bulan="${h.bulan}" data-tahun="${h.tahun}"
-                        data-harga="${h.harga}" data-kuota="${h.kuota || 0}"
-                        data-is-full="${full ? '1' : '0'}"
-                        ${sel} ${dis} ${styleAttr}>
-                        ${h.bulan_formatted} - ${h.harga_formatted} (Kuota: ${kuotaLabel})${full ? ' ⛔' : ''}
-                    </option>`;
-                });
+        async function onFlowBulanChange(fromInit) {
+            var bulanSelect = document.getElementById('bulan_keberangkatan_key');
+            var opt = bulanSelect ? bulanSelect.options[bulanSelect.selectedIndex] : null;
+            flowSelectedKeberangkatanId = bulanSelect ? bulanSelect.value : '';
+            flowSelectedBulanLabel = opt ? (opt.dataset.label || opt.textContent) : '';
 
-                hargaPanelHtml = buildHargaPanel(k, hargaOptions, currentHarga, currentKuotaText,
-                    currentKuotaColor, currentIdHarga, currentBulanHarga, currentTahunHarga);
+            if (!fromInit) {
+                flowSelectedPeriodeKey = '';
+                flowSelectedPeriodeLabel = '';
+                flowSelectedKotaId = '';
+                flowSelectedKotaNama = '';
+                flowSelectedPulau = '';
+                flowSelectedBandara = '';
+                flowHargaData = null;
             }
 
-            container.innerHTML = `
-                <select id="keberangkatan-select"
-                        class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm">
-                    ${options}
-                </select>
-                <div id="keberangkatan-harga-wrapper" class="mt-3">${hargaPanelHtml}</div>
-            `;
+            var stepPeriode = document.getElementById('stepPeriodeHarga');
+            var stepKota = document.getElementById('stepKota');
+            var stepHarga = document.getElementById('stepHarga');
+            var periodeSelect = document.getElementById('periode_harga_key');
+            var kotaSelect = document.getElementById('kota_asal');
+            var loadingPeriode = document.getElementById('loadingPeriode');
+            var emptyPeriode = document.getElementById('emptyPeriode');
 
-            document.getElementById('keberangkatan-select').addEventListener('change',
-                handleKeberangkatanSelectChange);
-            var hargaSel = container.querySelector('.harga-bulanan-select');
-            if (hargaSel) hargaSel.addEventListener('change', handleHargaBulananChange);
-        }
+            if (stepKota) stepKota.classList.add('hidden');
+            if (stepHarga) stepHarga.classList.add('hidden');
+            if (kotaSelect) kotaSelect.innerHTML = '<option value="">-- Pilih Kota Asal --</option>';
 
-        function buildHargaPanel(k, hargaOptions, currentHarga, currentKuotaText, currentKuotaColor,
-            currentIdHarga, currentBulanHarga, currentTahunHarga) {
-            return `
-                <div class="keberangkatan-harga-section bg-gray-50 rounded-xl p-3 border border-gray-200">
-                    <label class="block text-xs font-medium text-gray-600 mb-1.5">
-                        <i class="fas fa-tag text-yellow-500 mr-1"></i>
-                        Harga diambil dari bulan/tahun:
-                    </label>
-                    <select class="harga-bulanan-select w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500"
-                            data-keberangkatan-id="${k.id}">
-                        ${hargaOptions}
-                    </select>
-                    <div class="flex items-center justify-between mt-1">
-                        <p class="text-xs text-gray-400">
-                            <i class="fas fa-info-circle mr-1"></i>
-                            Pilih harga dari bulan/tahun berbeda (opsional)
-                        </p>
-                        <p class="text-xs font-medium kuota-info-${k.id} ${currentKuotaColor}">
-                            <i class="fas fa-users mr-1"></i>
-                            Kuota: <span class="kuota-info-val-${k.id}">${currentKuotaText}</span>
-                        </p>
-                    </div>
-                    <div class="flex items-center justify-between mt-2 pt-2 border-t border-gray-200">
-                        <p class="text-xs text-gray-500">Harga dipilih:</p>
-                        <p class="text-sm font-bold text-green-600 harga-display-${k.id}">
-                            Rp ${parseInt(currentHarga || 0).toLocaleString('id-ID')}
-                        </p>
-                    </div>
-                    <input type="hidden" class="hidden-id-keberangkatan" name="keberangkatan_data[0][id_produk_keberangkatan]" value="${k.id}">
-                    <input type="hidden" class="hidden-id-harga" name="keberangkatan_data[0][id_produk_harga_bulanan]" value="${currentIdHarga || ''}">
-                    <input type="hidden" class="hidden-bulan-harga" name="keberangkatan_data[0][bulan_harga]" value="${currentBulanHarga}">
-                    <input type="hidden" class="hidden-tahun-harga" name="keberangkatan_data[0][tahun_harga]" value="${currentTahunHarga}">
-                    <input type="hidden" class="hidden-harga" name="keberangkatan_data[0][harga]" value="${currentHarga}">
-                </div>
-            `;
-        }
-
-        function handleKeberangkatanSelectChange(e) {
-            var select = e.target;
-            var selectedId = select.value;
-            var wrapper = document.getElementById('keberangkatan-harga-wrapper');
-
-            if (!selectedId) {
-                wrapper.innerHTML = '';
+            if (!flowSelectedKeberangkatanId) {
+                if (stepPeriode) stepPeriode.classList.add('hidden');
                 return;
             }
 
-            var k = globalKeberangkatanList.find(item => parseInt(item.id) === parseInt(selectedId));
-            if (!k) {
-                wrapper.innerHTML = '';
+            if (stepPeriode) stepPeriode.classList.remove('hidden');
+            if (periodeSelect) periodeSelect.innerHTML = '<option value="">-- Pilih Periode Harga --</option>';
+            if (emptyPeriode) emptyPeriode.classList.add('hidden');
+            if (loadingPeriode) loadingPeriode.classList.remove('hidden');
+
+            var url = "{{ route('transaksional.jamaah.flow.periode-harga') }}?keberangkatan_id=" + encodeURIComponent(
+                flowSelectedKeberangkatanId);
+            try {
+                var res = await fetch(url);
+                var json = await res.json();
+                if (loadingPeriode) loadingPeriode.classList.add('hidden');
+                var list = json.data || [];
+                if (periodeSelect) {
+                    periodeSelect.innerHTML = '<option value="">-- Pilih Periode Harga --</option>';
+                    list.forEach(p => {
+                        var o = document.createElement('option');
+                        o.value = p.bulan + '-' + p.tahun;
+                        o.textContent = p.label;
+                        o.dataset.bulan = p.bulan;
+                        o.dataset.tahun = p.tahun;
+                        o.dataset.label = p.label;
+                        periodeSelect.appendChild(o);
+                    });
+                }
+                if (list.length === 0 && emptyPeriode) emptyPeriode.classList.remove('hidden');
+
+                // Prefill periode
+                if (fromInit && PRE_FILL.bulan_harga && PRE_FILL.tahun_harga) {
+                    var key = PRE_FILL.bulan_harga + '-' + PRE_FILL.tahun_harga;
+                    var found = list.find(p => (p.bulan + '-' + p.tahun) === key);
+                    if (found && periodeSelect) {
+                        periodeSelect.value = found.bulan + '-' + found.tahun;
+                        await onFlowPeriodeChange(true);
+                    }
+                }
+            } catch (err) {
+                console.error(err);
+                if (loadingPeriode) loadingPeriode.classList.add('hidden');
+            }
+        }
+
+        async function onFlowPeriodeChange(fromInit) {
+            var sel = document.getElementById('periode_harga_key');
+            var opt = sel ? sel.options[sel.selectedIndex] : null;
+            flowSelectedPeriodeKey = sel ? sel.value : '';
+            flowSelectedPeriodeLabel = opt ? (opt.dataset.label || opt.textContent) : '';
+
+            if (!fromInit) {
+                flowSelectedKotaId = '';
+                flowSelectedKotaNama = '';
+                flowSelectedPulau = '';
+                flowSelectedBandara = '';
+                flowHargaData = null;
+            }
+
+            var stepKota = document.getElementById('stepKota');
+            var stepHarga = document.getElementById('stepHarga');
+            var kotaSelect = document.getElementById('kota_asal');
+            var loadingKota = document.getElementById('loadingKota');
+
+            if (stepHarga) stepHarga.classList.add('hidden');
+            if (kotaSelect) kotaSelect.innerHTML = '<option value="">-- Pilih Kota Asal --</option>';
+
+            if (!flowSelectedPeriodeKey) {
+                if (stepKota) stepKota.classList.add('hidden');
                 return;
             }
 
-            var currentKuotaText = k.kuota_default_formatted;
-            var currentKuotaColor = k.kuota_default_is_full ? 'text-red-600' : 'text-blue-600';
-            var currentHarga = parseInt(k.harga_default || 0);
+            if (stepKota) stepKota.classList.remove('hidden');
+            if (loadingKota) loadingKota.classList.remove('hidden');
 
-            var hargaOptions = '<option value="">-- Sama dengan keberangkatan (' + k.bulan_formatted + ') --</option>';
-            globalHargaBulananList.forEach(function(h) {
-                var full = h.is_full ? true : false;
-                var dis = full ? 'disabled' : '';
-                var kuotaLabel = h.is_full ? 'PENUH (' + h.kuota + ')' : h.kuota_formatted;
-                var styleAttr = full ? 'style="color:#ef4444;font-style:italic;"' : '';
-                hargaOptions += `<option value="${h.id}"
-                    data-bulan="${h.bulan}" data-tahun="${h.tahun}"
-                    data-harga="${h.harga}" data-kuota="${h.kuota || 0}"
-                    data-is-full="${full ? '1' : '0'}"
-                    ${dis} ${styleAttr}>
-                    ${h.bulan_formatted} - ${h.harga_formatted} (Kuota: ${kuotaLabel})${full ? ' ⛔' : ''}
-                </option>`;
+            var params = new URLSearchParams({
+                keberangkatan_id: flowSelectedKeberangkatanId,
+                bulan_harga: opt ? opt.dataset.bulan : '',
+                tahun_harga: opt ? opt.dataset.tahun : ''
             });
 
-            wrapper.innerHTML = buildHargaPanel(k, hargaOptions, currentHarga, currentKuotaText, currentKuotaColor,
-                '', k.bulan, k.tahun);
+            try {
+                var res = await fetch("{{ route('transaksional.jamaah.flow.kota') }}?" + params.toString());
+                var json = await res.json();
+                if (loadingKota) loadingKota.classList.add('hidden');
+                var list = json.data || [];
+                if (kotaSelect) {
+                    kotaSelect.innerHTML = '<option value="">-- Pilih Kota Asal --</option>';
+                    list.forEach(k => {
+                        var o = document.createElement('option');
+                        o.value = k.id_kota;
+                        o.textContent = k.nama_kota + (k.bandara ? ' (' + k.bandara + ')' : '');
+                        o.dataset.nama = k.nama_kota;
+                        o.dataset.pulau = k.pulau || '';
+                        o.dataset.bandara = k.bandara || '';
+                        kotaSelect.appendChild(o);
+                    });
+                    if (list.length === 0) kotaSelect.innerHTML = '<option value="">-- Tidak ada kota --</option>';
+                }
 
-            var hargaSel = wrapper.querySelector('.harga-bulanan-select');
-            if (hargaSel) hargaSel.addEventListener('change', handleHargaBulananChange);
+                // Prefill kota
+                if (fromInit && PRE_FILL.kota_nama) {
+                    var found = list.find(k => k.nama_kota === PRE_FILL.kota_nama);
+                    if (found && kotaSelect) {
+                        kotaSelect.value = found.id_kota;
+                        await onFlowKotaChange(true);
+                    }
+                }
+            } catch (err) {
+                console.error(err);
+                if (loadingKota) loadingKota.classList.add('hidden');
+            }
         }
 
-        function handleHargaBulananChange(e) {
-            var sel = e.target;
-            var wrapper = sel.closest('.keberangkatan-harga-section');
-            var selectedOption = sel.options[sel.selectedIndex];
-            var hargaBulananId = sel.value;
+        async function onFlowKotaChange(fromInit) {
+            var sel = document.getElementById('kota_asal');
+            var opt = sel ? sel.options[sel.selectedIndex] : null;
+            flowSelectedKotaId = sel ? sel.value : '';
+            flowSelectedKotaNama = opt ? (opt.dataset.nama || opt.textContent) : '';
+            flowSelectedPulau = opt ? (opt.dataset.pulau || '') : '';
+            flowSelectedBandara = opt ? (opt.dataset.bandara || '') : '';
+            if (!fromInit) flowHargaData = null;
 
-            var keberangkatanSelect = document.getElementById('keberangkatan-select');
-            var keberangkatanId = keberangkatanSelect ? keberangkatanSelect.value : null;
-            var k = globalKeberangkatanList.find(item => parseInt(item.id) === parseInt(keberangkatanId));
-            if (!k) return;
+            var pulauInput = document.getElementById('pulau');
+            var bandaraInput = document.getElementById('bandara_keberangkatan');
+            if (pulauInput) pulauInput.value = flowSelectedPulau;
+            if (bandaraInput) bandaraInput.value = flowSelectedBandara;
 
-            var bulanHarga, tahunHarga, harga, kuota, isFull;
-            if (hargaBulananId) {
-                bulanHarga = selectedOption.dataset.bulan;
-                tahunHarga = selectedOption.dataset.tahun;
-                harga = selectedOption.dataset.harga;
-                kuota = parseInt(selectedOption.dataset.kuota) || 0;
-                isFull = selectedOption.dataset.isFull === '1';
-            } else {
-                bulanHarga = k.bulan;
-                tahunHarga = k.tahun;
-                harga = k.harga_default;
-                kuota = parseInt(k.kuota_default) || 0;
-                isFull = k.kuota_default_is_full;
-            }
+            var stepHarga = document.getElementById('stepHarga');
+            var hargaContent = document.getElementById('hargaContent');
 
-            if (isFull) {
-                alert('⚠️ Kuota untuk bulan/tahun ini sudah PENUH!\n\nSilakan pilih bulan/tahun lain.');
-                sel.value = '';
+            if (!flowSelectedKotaId) {
+                if (stepHarga) stepHarga.classList.add('hidden');
+                if (hargaContent) hargaContent.innerHTML = '';
                 return;
             }
 
-            wrapper.querySelector('.hidden-id-harga').value = hargaBulananId || '';
-            wrapper.querySelector('.hidden-bulan-harga').value = bulanHarga;
-            wrapper.querySelector('.hidden-tahun-harga').value = tahunHarga;
-            wrapper.querySelector('.hidden-harga').value = harga;
+            if (hargaContent) hargaContent.innerHTML =
+                '<p class="text-sm text-gray-500"><i class="fas fa-spinner fa-spin mr-1"></i> Memuat harga...</p>';
+            if (stepHarga) stepHarga.classList.remove('hidden');
 
-            var display = wrapper.querySelector('.harga-display-' + k.id);
-            if (display) display.textContent = 'Rp ' + parseInt(harga || 0).toLocaleString('id-ID');
+            var periodeSel = document.getElementById('periode_harga_key');
+            var periodeOpt = periodeSel ? periodeSel.options[periodeSel.selectedIndex] : null;
+            var params = new URLSearchParams({
+                keberangkatan_id: flowSelectedKeberangkatanId,
+                kota_asal_id: flowSelectedKotaId,
+                bulan_harga: periodeOpt ? periodeOpt.dataset.bulan : '',
+                tahun_harga: periodeOpt ? periodeOpt.dataset.tahun : ''
+            });
 
-            var kuotaText, kuotaColor;
-            if (kuota <= 0) {
-                kuotaText = 'Tidak Terbatas';
-                kuotaColor = 'text-gray-500';
-            } else if (isFull) {
-                kuotaText = 'PENUH';
-                kuotaColor = 'text-red-600';
-            } else {
-                kuotaText = kuota.toLocaleString('id-ID') + ' Orang';
-                kuotaColor = kuota <= 3 ? 'text-orange-600' : 'text-blue-600';
-            }
-
-            var kuotaInfoVal = wrapper.querySelector('.kuota-info-val-' + k.id);
-            if (kuotaInfoVal) {
-                kuotaInfoVal.textContent = kuotaText;
-                kuotaInfoVal.className = kuotaColor;
+            try {
+                var res = await fetch("{{ route('transaksional.jamaah.flow.harga') }}?" + params.toString());
+                var json = await res.json();
+                flowHargaData = json;
+                if (!json || !json.success) {
+                    if (hargaContent) hargaContent.innerHTML = '<p class="text-sm text-red-600">' + (json && json
+                        .error ? json.error : 'Harga tidak tersedia.') + '</p>';
+                    return;
+                }
+                renderFlowHarga(json);
+            } catch (err) {
+                console.error(err);
+                if (hargaContent) hargaContent.innerHTML = '<p class="text-sm text-red-600">Gagal memuat harga.</p>';
             }
         }
 
-        document.getElementById('filter-tahun').addEventListener('change', function() {
-            renderKeberangkatanByTahun(this.value);
-        });
+        function renderFlowHarga(data) {
+            var hargaContent = document.getElementById('hargaContent');
+            if (!hargaContent) return;
+            var hb = data.harga_bulanan || {};
+            var kuotaHtml = hb.is_unlimited ? '<div class="text-xs text-green-600">Kuota unlimited</div>' :
+                '<div class="text-xs text-gray-600">Sisa kuota: ' + (hb.sisa_kuota >= 0 ? hb.sisa_kuota : '-') + '</div>';
+            var fullHtml = hb.is_full ? '<div class="text-xs text-red-600 font-semibold">⚠ Kuota penuh</div>' : '';
 
-        document.getElementById('produk_paket').addEventListener('change', function() {
-            loadKeberangkatan();
-        });
+            hargaContent.innerHTML =
+                '<div class="space-y-2">' +
+                '<div class="flex justify-between"><span class="text-gray-600">Produk</span><span class="font-medium">' + (
+                    data.produk ? data.produk.nama_produk : '-') + '</span></div>' +
+                '<div class="flex justify-between"><span class="text-gray-600">Bulan Keberangkatan</span><span class="font-medium">' +
+                flowSelectedBulanLabel + '</span></div>' +
+                '<div class="flex justify-between"><span class="text-gray-600">Periode Harga</span><span class="font-medium">' +
+                flowSelectedPeriodeLabel + '</span></div>' +
+                '<div class="flex justify-between"><span class="text-gray-600">Kota Asal</span><span class="font-medium">' +
+                flowSelectedKotaNama + '</span></div>' +
+                '<div class="flex justify-between border-t pt-2"><span class="text-gray-600">Harga</span><span class="font-bold text-yellow-600 text-lg">' +
+                (hb.harga_formatted || 'Rp 0') + '</span></div>' +
+                kuotaHtml + fullHtml + '</div>' +
+                '<input type="hidden" name="produk_paket" value="' + flowSelectedProduk + '">' +
+                '<input type="hidden" name="kota_asal" value="' + flowSelectedKotaNama + '">' +
+                '<input type="hidden" name="pulau" value="' + flowSelectedPulau + '">' +
+                '<input type="hidden" name="bandara_keberangkatan" value="' + flowSelectedBandara + '">' +
+                '<input type="hidden" name="bulan_keberangkatan" value="' + (data.keberangkatan ? data.keberangkatan.bulan :
+                    '') + '">' +
+                '<input type="hidden" name="tahun_keberangkatan" value="' + (data.keberangkatan ? data.keberangkatan.tahun :
+                    '') + '">' +
+                '<input type="hidden" name="keberangkatan_data[0][id_produk_keberangkatan]" value="' + (data.keberangkatan ?
+                    data.keberangkatan.id : '') + '">' +
+                '<input type="hidden" name="keberangkatan_data[0][id_produk_harga_bulanan]" value="' + (hb.id || '') +
+                '">' +
+                '<input type="hidden" name="keberangkatan_data[0][harga]" value="' + (hb.harga || 0) + '">' +
+                '<input type="hidden" name="keberangkatan_data[0][bulan_harga]" value="' + (hb.bulan || '') + '">' +
+                '<input type="hidden" name="keberangkatan_data[0][tahun_harga]" value="' + (hb.tahun || '') + '">';
 
-        document.getElementById('kota_asal').addEventListener('change', function() {
-            var selectedOption = this.options[this.selectedIndex];
-            document.getElementById('pulau').value = selectedOption.dataset.pulau || '';
-            document.getElementById('bandara_keberangkatan').value = selectedOption.dataset.bandara || '';
-        });
-
-        document.addEventListener('input', function(e) {
-            if (e.target.classList.contains('wajib-pribadi') && e.target.value.trim() !== '') {
-                e.target.classList.remove('border-red-500', 'ring-2', 'ring-red-300');
-                e.target.classList.add('border-gray-200');
+            var idKeb = document.getElementById('id_keberangkatan');
+            if (idKeb && data.produk && !idKeb.value) {
+                var d = new Date();
+                var y = d.getFullYear();
+                var m = String(d.getMonth() + 1).padStart(2, '0');
+                var rand = String(Math.floor(Math.random() * 1000)).padStart(3, '0');
+                idKeb.value = 'PRD' + data.produk.id_produk + '-' + y + m + '-' + rand;
             }
-        });
+        }
 
-        document.addEventListener('change', function(e) {
-            if (e.target.classList.contains('wajib-pribadi') && e.target.value.trim() !== '') {
-                e.target.classList.remove('border-red-500', 'ring-2', 'ring-red-300');
-                e.target.classList.add('border-gray-200');
-            }
-        });
-
+        /* ==========================================================
+         * UPGRADE HOTEL
+         * ========================================================== */
         function toggleUpgradeHotel() {
-            const container = document.getElementById('upgradeHotelContainer');
-            container.classList.toggle('hidden');
+            document.getElementById('upgradeHotelContainer').classList.toggle('hidden');
         }
 
         function toggleHotelDetail(hotelId) {
-            const checkbox = document.querySelector(
-                `.upgrade-hotel-checkbox[data-hotel-id="${hotelId}"]`
-            );
+            const checkbox = document.querySelector(`.upgrade-hotel-checkbox[data-hotel-id="${hotelId}"]`);
             const container = document.getElementById(`hotelDetailContainer-${hotelId}`);
-
             if (!checkbox || !container) return;
-
             if (checkbox.checked) {
                 container.classList.remove('hidden');
                 loadKamarsUpgrade(hotelId, container);
@@ -1343,24 +1362,16 @@
         function updateTotalUpgradeHotel() {
             const container = document.getElementById('upgradeHotelContainer');
             if (!container) return;
-
             let total = 0;
-            container.querySelectorAll('.hotel-upgrade-item').forEach(hotelItem => {
-                const hotelCheckbox = hotelItem.querySelector('.upgrade-hotel-checkbox');
-                if (!hotelCheckbox || !hotelCheckbox.checked) return;
-
-                let subtotalHotel = 0;
-                hotelItem.querySelectorAll('.kamar-item').forEach(item => {
-                    subtotalHotel += hitungSubtotalPax(item);
-                });
-
-                const hotelId = hotelItem.dataset.hotelId;
-                const subtotalEl = container.querySelector(`.subtotal-hotel-${hotelId}`);
-                if (subtotalEl) subtotalEl.textContent = 'Rp ' + subtotalHotel.toLocaleString('id-ID');
-
-                total += subtotalHotel;
+            container.querySelectorAll('.hotel-upgrade-item').forEach(h => {
+                if (!h.querySelector('.upgrade-hotel-checkbox')?.checked) return;
+                let subtotal = 0;
+                h.querySelectorAll('.kamar-item').forEach(item => subtotal += hitungSubtotalPax(item));
+                const hotelId = h.dataset.hotelId;
+                const subEl = container.querySelector(`.subtotal-hotel-${hotelId}`);
+                if (subEl) subEl.textContent = 'Rp ' + subtotal.toLocaleString('id-ID');
+                total += subtotal;
             });
-
             const totalEl = document.getElementById('totalUpgradeHotel');
             if (totalEl) totalEl.textContent = 'Rp ' + total.toLocaleString('id-ID');
         }
@@ -1368,7 +1379,6 @@
         function loadKamarsUpgrade(hotelId, container) {
             container.innerHTML =
                 '<div class="text-xs text-gray-400 text-center py-2"><i class="fas fa-spinner fa-spin mr-1"></i> Memuat tipe kamar...</div>';
-
             fetch(`{{ url('/transaksional/jamaah/get-kamars-by-hotel') }}/${hotelId}`)
                 .then(res => res.json())
                 .then(data => {
@@ -1377,22 +1387,39 @@
                             '<div class="text-xs text-gray-400 text-center py-2">Hotel ini belum memiliki data kamar.</div>';
                         return;
                     }
-
                     container.innerHTML = '<div class="grid grid-cols-1 gap-2">' + data.html + '</div>' +
-                        `<div class="mt-1 flex items-center justify-between bg-orange-50 rounded px-2 py-1">
-                            <span class="text-[10px] font-medium text-gray-600">Subtotal hotel ini:</span>
-                            <span class="text-xs font-bold text-orange-600 subtotal-hotel-${hotelId}">Rp 0</span>
-                        </div>`;
+                        `<div class="mt-1 flex items-center justify-between bg-orange-50 rounded px-2 py-1"><span class="text-[10px] font-medium text-gray-600">Subtotal hotel ini:</span><span class="text-xs font-bold text-orange-600 subtotal-hotel-${hotelId}">Rp 0</span></div>`;
 
                     container.querySelectorAll('.kamar-jumlah-pax').forEach(input => {
                         input.value = 1;
                     });
 
+                    // Prefill kalau ada existing upgrade untuk hotel ini
+                    const existing = (typeof EXISTING_UPGRADE_HOTELS !== 'undefined' ? EXISTING_UPGRADE_HOTELS : [])
+                        .filter(x => parseInt(x.id_hotel) === parseInt(hotelId));
+                    existing.forEach(ex => {
+                        const cb = container.querySelector(`.kamar-checkbox[value="${ex.id_kamar}"]`);
+                        if (cb) {
+                            cb.checked = true;
+                            const parent = cb.closest('.kamar-item');
+                            parent.querySelectorAll('input:not(.kamar-checkbox)').forEach(inp => {
+                                inp.disabled = false;
+                                inp.classList.remove('opacity-50', 'bg-gray-50');
+                            });
+                            const jumlahInput = parent.querySelector('.kamar-jumlah-pax');
+                            if (jumlahInput) jumlahInput.value = ex.jumlah_pax || 1;
+                            const hargaInput = parent.querySelector('.kamar-harga-pax');
+                            if (hargaInput) {
+                                hargaInput.value = 'Rp ' + parseInt(ex.harga_per_pax || 0).toLocaleString(
+                                    'id-ID');
+                            }
+                        }
+                    });
+
                     container.querySelectorAll('.kamar-checkbox').forEach(cb => {
                         cb.addEventListener('change', () => {
                             const parent = cb.closest('.kamar-item');
-                            const inputs = parent.querySelectorAll('input:not(.kamar-checkbox)');
-                            inputs.forEach(input => {
+                            parent.querySelectorAll('input:not(.kamar-checkbox)').forEach(input => {
                                 input.disabled = !cb.checked;
                                 input.classList.toggle('opacity-50', !cb.checked);
                                 input.classList.toggle('bg-gray-50', !cb.checked);
@@ -1401,7 +1428,6 @@
                             updateTotalUpgradeHotel();
                         });
                     });
-
                     container.querySelectorAll('.kamar-harga-pax').forEach(input => {
                         input.addEventListener('change', () => {
                             updateUpgradeHiddenInputs(hotelId, container);
@@ -1412,32 +1438,30 @@
                             updateTotalUpgradeHotel();
                         });
                     });
+
+                    // trigger hidden update sekali agar nilai prefill terkirim
+                    if (existing.length > 0) {
+                        updateUpgradeHiddenInputs(hotelId, container);
+                        updateTotalUpgradeHotel();
+                    }
                 })
                 .catch(err => {
                     console.error(err);
                     container.innerHTML =
-                        '<div class="text-xs text-red-500 text-center py-2">Gagal memuat kamar.</div>';
+                    '<div class="text-xs text-red-500 text-center py-2">Gagal memuat kamar.</div>';
                 });
         }
 
         function updateUpgradeHiddenInputs(hotelId, container) {
             removeUpgradeHiddenInputs(hotelId);
-
-            const parentForm = document.getElementById('jamaahForm');
-            if (!parentForm) return;
-
-            let subtotal = 0;
-
+            const form = document.getElementById('jamaahForm');
+            if (!form) return;
             container.querySelectorAll('.kamar-item').forEach(item => {
                 const cb = item.querySelector('.kamar-checkbox');
                 if (!cb || !cb.checked) return;
-
-                const hargaPerPax = parseInt((item.querySelector('.kamar-harga-pax').value || '')
-                    .replace(/^Rp\s*/, '').replace(/\./g, '')) || 0;
+                const hargaPerPax = parseInt((item.querySelector('.kamar-harga-pax').value || '').replace(/^Rp\s*/,
+                    '').replace(/\./g, '')) || 0;
                 const jumlahPax = parseInt(item.querySelector('.kamar-jumlah-pax').value) || 1;
-                const itemTotal = hargaPerPax * jumlahPax;
-                subtotal += itemTotal;
-
                 const uniqueKey = `upgrade_hotels[${hotelId}_${cb.value}]`;
                 const grp = document.createElement('div');
                 grp.className = 'upgrade-hidden-group';
@@ -1449,33 +1473,56 @@
                     <input type="hidden" name="${uniqueKey}[jumlah_pax]" value="${jumlahPax}">
                     <input type="hidden" name="${uniqueKey}[harga_per_pax]" value="${hargaPerPax}">
                 `;
-                parentForm.appendChild(grp);
+                form.appendChild(grp);
             });
-
-            const subtotalEl = container.querySelector(`.subtotal-hotel-${hotelId}`);
-            if (subtotalEl) subtotalEl.textContent = 'Rp ' + subtotal.toLocaleString('id-ID');
         }
 
         function removeUpgradeHiddenInputs(hotelId) {
-            const parentForm = document.getElementById('jamaahForm');
-            if (!parentForm) return;
-            parentForm.querySelectorAll(`.upgrade-hidden-group[data-hotel-id="${hotelId}"]`).forEach(el => el.remove());
+            const form = document.getElementById('jamaahForm');
+            if (!form) return;
+            form.querySelectorAll(`.upgrade-hidden-group[data-hotel-id="${hotelId}"]`).forEach(el => el.remove());
         }
 
+        /* ==========================================================
+         * INISIALISASI
+         * ========================================================== */
         document.addEventListener('DOMContentLoaded', function() {
-            var kotaAsal = document.getElementById('kota_asal');
-            if (kotaAsal.value) {
-                var selectedOption = kotaAsal.options[kotaAsal.selectedIndex];
-                document.getElementById('pulau').value = selectedOption.dataset.pulau || '';
-                document.getElementById('bandara_keberangkatan').value = selectedOption.dataset.bandara || '';
-            }
+            // Flow prefill
+            loadFlowProduk();
 
-            var produkPaket = document.getElementById('produk_paket');
-            if (produkPaket && produkPaket.value) loadKeberangkatan();
+            // Bind event
+            var produkEl = document.getElementById('produk_paket');
+            if (produkEl) produkEl.addEventListener('change', () => onFlowProdukChange(false));
+            var bulanEl = document.getElementById('bulan_keberangkatan_key');
+            if (bulanEl) bulanEl.addEventListener('change', () => onFlowBulanChange(false));
+            var periodeEl = document.getElementById('periode_harga_key');
+            if (periodeEl) periodeEl.addEventListener('change', () => onFlowPeriodeChange(false));
+            var kotaEl = document.getElementById('kota_asal');
+            if (kotaEl) kotaEl.addEventListener('change', () => onFlowKotaChange(false));
+
+            // Auto-hide error personal saat diisi
+            document.addEventListener('input', function(e) {
+                if (e.target.classList.contains('wajib-pribadi') && e.target.value.trim() !== '') {
+                    e.target.classList.remove('border-red-500', 'ring-2', 'ring-red-300');
+                    e.target.classList.add('border-gray-200');
+                }
+            });
+
+            // Upgrade hotel prefill: panggil loadKamarsUpgrade untuk checkbox yang sudah checked
+            (EXISTING_UPGRADE_HOTELS || []).forEach(function(u) {
+                var hotelId = u.id_hotel;
+                var checkbox = document.querySelector(
+                `.upgrade-hotel-checkbox[data-hotel-id="${hotelId}"]`);
+                var container = document.getElementById(`hotelDetailContainer-${hotelId}`);
+                if (checkbox && checkbox.checked && container) {
+                    loadKamarsUpgrade(hotelId, container);
+                }
+            });
 
             togglePembuatanPassport();
             updateTotalPendampingan();
 
+            // Submit handler
             var form = document.getElementById('jamaahForm');
             if (form) {
                 form.addEventListener('submit', function(e) {
@@ -1483,9 +1530,12 @@
                         e.preventDefault();
                         return false;
                     }
+                    if (!validateFlowProduk()) {
+                        e.preventDefault();
+                        return false;
+                    }
 
-                    var rupiahInputs = ['fee_agent', 'pendampingan_fee', 'pendampingan_fee_petugas'];
-                    rupiahInputs.forEach(function(id) {
+                    ['fee_agent', 'pendampingan_fee', 'pendampingan_fee_petugas'].forEach(function(id) {
                         var input = document.getElementById(id);
                         if (input) {
                             var raw = input.value.replace(/\./g, '');
@@ -1493,23 +1543,12 @@
                         }
                     });
 
-                    var keberangkatanSelect = document.getElementById('keberangkatan-select');
-                    if (keberangkatanSelect && keberangkatanSelect.value) {
-                        var k = globalKeberangkatanList.find(item => parseInt(item.id) === parseInt(
-                            keberangkatanSelect.value));
-                        var hargaSel = document.querySelector('.harga-bulanan-select');
-                        var selectedHargaFull = false;
-                        if (hargaSel && hargaSel.value) {
-                            var opt = hargaSel.options[hargaSel.selectedIndex];
-                            selectedHargaFull = opt.dataset.isFull === '1';
-                        }
-                        if ((k && k.kuota_default_is_full) || selectedHargaFull) {
-                            e.preventDefault();
-                            alert(
-                                '⚠️ Kuota bulan/tahun yang dipilih sudah PENUH!\n\nSilakan pilih bulan/tahun lain.'
-                            );
-                            return false;
-                        }
+                    if (flowHargaData && flowHargaData.success && flowHargaData.harga_bulanan &&
+                        flowHargaData.harga_bulanan.is_full) {
+                        e.preventDefault();
+                        alert(
+                            '⚠️ Kuota bulan/tahun yang dipilih sudah PENUH! Silakan pilih bulan/tahun lain.');
+                        return false;
                     }
                 });
             }

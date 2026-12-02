@@ -11,12 +11,9 @@ use App\Models\ProdukHargaBulanan;
 use App\Models\ProdukKeberangkatan;
 use App\Models\KotaAsal;
 use App\Models\Diskon;
-use App\Models\JenisPembayaran;
-use App\Models\TransaksiPembayaran;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 class KeluargaService
 {
@@ -25,13 +22,19 @@ class KeluargaService
     // ==========================================
     public function getAll(array $filters = [])
     {
-        $query = Keluarga::with(['jamaahs', 'diskon', 'upgradeHotels.hotel']);
+        $query = Keluarga::with([
+            'jamaahs',
+            'diskon',
+            'upgradeHotels.hotel',
+        ])->withCount('jamaahs');
 
         if (!empty($filters['search'])) {
             $search = $filters['search'];
             $query->where(function ($q) use ($search) {
                 $q->where('nama_keluarga', 'like', "%{$search}%")
-                    ->orWhere('kode_keluarga', 'like', "%{$search}%");
+                    ->orWhere('kode_keluarga', 'like', "%{$search}%")
+                    ->orWhere('produk_paket', 'like', "%{$search}%")
+                    ->orWhere('agent', 'like', "%{$search}%");
             });
         }
 
@@ -39,8 +42,8 @@ class KeluargaService
             $query->where('status_pembayaran', $filters['status_pembayaran']);
         }
 
-        if (!empty($filters['has_kelebihan'])) {
-            $query->where('sisa_kelebihan_bayar', '>', 0);
+        if (!empty($filters['produk_paket'])) {
+            $query->where('produk_paket', $filters['produk_paket']);
         }
 
         return $query->orderBy('created_at', 'desc')->paginate(10);
@@ -49,68 +52,32 @@ class KeluargaService
     public function getById($id)
     {
         return Keluarga::with([
+            'jamaahs.diskon',
+            'jamaahs.keberangkatan',
             'jamaahs.upgradeHotels.hotel',
             'jamaahs.upgradeHotels.kamar',
-            'jamaahs.keberangkatan',
+            'diskon',
             'upgradeHotels.hotel',
             'upgradeHotels.kamar',
-            'diskon',
-            'produkKeberangkatan',
-            'produkHargaBulanan',
         ])->findOrFail($id);
     }
 
-    // ==========================================
-    // ✅ HELPER: Normalisasi keberangkatan_data → field tunggal
-    // ==========================================
-    private function normalizeKeberangkatanData(array &$data): ?array
+    public function getByIdWithRelations($id)
     {
-        $keberangkatanData = $data['keberangkatan_data'] ?? [];
-        unset($data['keberangkatan_data']);
-
-        if (empty($keberangkatanData)) {
-            return null;
-        }
-
-        $primary = $keberangkatanData[0];
-
-        $data['id_produk_keberangkatan'] = $primary['id_produk_keberangkatan'] ?? $data['id_produk_keberangkatan'] ?? null;
-        $data['id_produk_harga_bulanan'] = $primary['id_produk_harga_bulanan'] ?? $data['id_produk_harga_bulanan'] ?? null;
-        $data['bulan_keberangkatan'] = $primary['bulan_keberangkatan'] ?? $data['bulan_keberangkatan'] ?? null;
-        $data['tahun_keberangkatan'] = $primary['tahun_keberangkatan'] ?? $data['tahun_keberangkatan'] ?? null;
-        $data['bulan_harga'] = $primary['bulan_harga'] ?? $data['bulan_harga'] ?? null;
-        $data['tahun_harga'] = $primary['tahun_harga'] ?? $data['tahun_harga'] ?? null;
-
-        return $primary;
-    }
-
-    // ==========================================
-    // ✅ HELPER: Build pivot payload dari data
-    // ==========================================
-    private function buildPivotPayload(array $data, ?array $primary, ProdukKeberangkatan $keberangkatan, int $hargaProduk): array
-    {
-        return [
-            'id_produk_harga_bulanan' => $data['id_produk_harga_bulanan'] ?? null,
-            'bulan_keberangkatan' => (int) ($primary['bulan_keberangkatan'] ?? $keberangkatan->bulan),
-            'tahun_keberangkatan' => (int) ($primary['tahun_keberangkatan'] ?? $keberangkatan->tahun),
-            'bulan_harga' => (int) ($data['bulan_harga'] ?? $keberangkatan->bulan),
-            'tahun_harga' => (int) ($data['tahun_harga'] ?? $keberangkatan->tahun),
-            'harga' => (int) $hargaProduk,
-        ];
-    }
-
-    // ==========================================
-    // ✅ HELPER: Hitung base tagihan jamaah (tanpa upgrade)
-    // ==========================================
-    private function computeBaseTagihan(Jamaah $jamaah): int
-    {
-        // Harga produk = dari pivot keberangkatan (harga per orang)
-        $hargaProduk = (int) $jamaah->harga_produk;
-
-        // Passport = pendampingan_fee + pendampingan_fee_petugas
-        $passportFee = (int) ($jamaah->pendampingan_fee ?? 0) + (int) ($jamaah->pendampingan_fee_petugas ?? 0);
-
-        return $hargaProduk + $passportFee;
+        return Keluarga::with([
+            'jamaahs.diskon',
+            'jamaahs.keberangkatan',
+            'jamaahs.transaksis.metodePembayaran',
+            'jamaahs.transaksis.jenisPembayaran',
+            'jamaahs.upgradeHotels.hotel',
+            'jamaahs.upgradeHotels.kamar',
+            'diskon',
+            'upgradeHotels.hotel',
+            'upgradeHotels.kamar',
+            'transaksis.metodePembayaran',
+            'transaksis.jenisPembayaran',
+            'transaksis.jenisTransaksi',
+        ])->findOrFail($id);
     }
 
     // ==========================================
@@ -119,170 +86,102 @@ class KeluargaService
     public function create(array $data)
     {
         return DB::transaction(function () use ($data) {
-            $data['kode_keluarga'] = Keluarga::generateKodeKeluarga();
-            $data['fee_agent'] = (int) ($data['fee_agent'] ?? 0);
-            $data['total_dibayar'] = (int) ($data['total_dibayar'] ?? 0);
-            $data['total_refund'] = 0;
+            $jamaahsData = $data['jamaahs'] ?? [];
+            unset($data['jamaahs']);
 
-            // ✅ Normalisasi keberangkatan_data
-            $primaryKeberangkatan = $this->normalizeKeberangkatanData($data);
-
-            $hargaProduk = 0;
-            $hargaBulanan = null;
-            $idHargaBulanan = $data['id_produk_harga_bulanan'] ?? null;
-
-            if ($idHargaBulanan) {
-                $hargaBulanan = ProdukHargaBulanan::find($idHargaBulanan);
-                if ($hargaBulanan) {
-                    $hargaProduk = (int) $hargaBulanan->harga;
-                    $data['bulan_harga'] = $hargaBulanan->bulan;
-                    $data['tahun_harga'] = $hargaBulanan->tahun;
-                }
-            } else {
-                $produkKeluarga = ProdukPaket::where('nama_produk', $data['produk_paket'])->first();
-                if ($produkKeluarga) {
-                    $harga = ProdukHargaBulanan::where('produk_paket_id', $produkKeluarga->id_produk)
-                        ->where('bulan', $data['bulan_keberangkatan'])
-                        ->where('tahun', $data['tahun_keberangkatan'])
-                        ->where('is_active', true)
-                        ->first();
-                    if ($harga) {
-                        $hargaProduk = (int) $harga->harga;
-                        $hargaBulanan = $harga;
-                        $data['bulan_harga'] = $harga->bulan;
-                        $data['tahun_harga'] = $harga->tahun;
-                    }
-                }
+            // Generate kode keluarga
+            if (empty($data['kode_keluarga'])) {
+                $data['kode_keluarga'] = $this->generateKodeKeluarga();
             }
 
-            // ✅ Fallback: kalau primary punya harga sendiri, pakai itu
-            if ($primaryKeberangkatan && !empty($primaryKeberangkatan['harga'])) {
-                $hargaProduk = (int) $primaryKeberangkatan['harga'];
-            }
-
-            $jumlahAnggota = count($data['jamaahs'] ?? []);
-            $this->validateKuota($idHargaBulanan, $jumlahAnggota);
-
-            $feeAgentTotal = (int) ($data['fee_agent'] ?? 0);
-            $feeAgentPerJamaah = $jumlahAnggota > 0 ? (int) round($feeAgentTotal / $jumlahAnggota) : 0;
-            $sisaPembulatanFeeAgent = $feeAgentTotal - ($feeAgentPerJamaah * $jumlahAnggota);
-
-            $totalDiskonKelompok = 0;
             $diskonData = null;
+            $nilaiDiskon = 0;
             if (!empty($data['id_diskon'])) {
                 $diskonData = Diskon::find($data['id_diskon']);
                 if ($diskonData && $diskonData->is_available) {
-                    $totalDiskonKelompok = (int) $diskonData->nilai_diskon;
+                    $nilaiDiskon = $diskonData->nilai_diskon;
                 }
             }
 
-            $diskonPerOrang = $jumlahAnggota > 0 ? (int) round($totalDiskonKelompok / $jumlahAnggota) : 0;
-            $sisaPembulatanDiskon = (int) ($totalDiskonKelompok - ($diskonPerOrang * $jumlahAnggota));
+            $jumlahJamaah = count($jamaahsData);
+            $totalFeeAgent = (int) ($data['fee_agent'] ?? 0);
+            $feeAgentPerJamaah = $jumlahJamaah > 0 ? (int) round($totalFeeAgent / $jumlahJamaah) : 0;
+            $diskonPerJamaah = $jumlahJamaah > 0 ? (int) round($nilaiDiskon / $jumlahJamaah) : 0;
 
-            $data['nilai_diskon'] = (int) $diskonPerOrang;
-            $data['total_diskon'] = (int) $totalDiskonKelompok;
+            $data['jumlah_jamaah'] = $jumlahJamaah;
+            $data['agent'] = $data['agent'] ?? null;
+            $data['fee_agent'] = $totalFeeAgent;
+            $data['fee_agent_per_jamaah'] = $feeAgentPerJamaah;
+            $data['id_diskon'] = $data['id_diskon'] ?? null;
+            $data['nilai_diskon'] = $nilaiDiskon;
+            $data['diskon_per_jamaah'] = $diskonPerJamaah;
 
-            // Placeholder, akan dihitung ulang oleh recalculateKeluarga()
-            $data['total_tagihan_sebelum_diskon'] = 0;
-            $data['total_tagihan_setelah_diskon'] = 0;
+            // Total upgrade keluarga (dibagi rata)
+            $totalUpgradeKeluarga = 0;
+            $upgradeKeluargaData = [];
+            foreach (($data['upgrade_hotels'] ?? []) as $up) {
+                $hargaPerPax = (int) ($up['harga_per_pax'] ?? 0);
+                $jumlahPax   = (int) ($up['jumlah_pax'] ?? 1);
+                $totalUpgradeKeluarga += $hargaPerPax * $jumlahPax;
+                $upgradeKeluargaData[] = $up;
+            }
+            unset($data['upgrade_hotels']);
+
+            $data['total_upgrade_hotel'] = $totalUpgradeKeluarga;
+            $data['upgrade_hotel_per_jamaah'] = $jumlahJamaah > 0
+                ? (int) round($totalUpgradeKeluarga / $jumlahJamaah)
+                : 0;
+
+            // Total tagihan awal
+            $data['total_dibayar'] = (int) ($data['total_dibayar'] ?? 0);
+            $data['total_refund'] = 0;
+            $data['total_tagihan'] = 0;
             $data['sisa_tagihan'] = 0;
             $data['sisa_kelebihan_bayar'] = 0;
             $data['status_pembayaran'] = 'Belum Bayar';
 
-            $upgradeKeluargaData = $data['upgrade_hotels'] ?? [];
-            unset($data['upgrade_hotels']);
-
             $keluarga = Keluarga::create($data);
 
+            // Simpan upgrade hotel level keluarga
             $this->saveUpgradeHotelsKeluarga($keluarga->id_keluarga, $upgradeKeluargaData);
+
+            // Simpan jamaah-jamaah
+            foreach ($jamaahsData as $index => $jamaahData) {
+                $jamaahData = $this->normalizeJamaahData(
+                    $jamaahData,
+                    $data,
+                    $index,
+                    $feeAgentPerJamaah,
+                    $diskonPerJamaah,
+                    $data['id_diskon'] ?? null,
+                    $nilaiDiskon,
+                    $totalUpgradeKeluarga,
+                    $jumlahJamaah
+                );
+
+                // Simpan upgrade hotel per jamaah (jika ada)
+                $upgradeHotelsJamaah = $jamaahData['upgrade_hotels'] ?? [];
+                unset($jamaahData['upgrade_hotels']);
+
+                $jamaahData['id_keluarga'] = $keluarga->id_keluarga;
+
+                $jamaah = Jamaah::create($jamaahData);
+
+                // Simpan upgrade hotel personal
+                if (!empty($upgradeHotelsJamaah)) {
+                    $this->saveUpgradeHotelsJamaah($jamaah->id_jamaah, $upgradeHotelsJamaah);
+                }
+
+                // Simpan pivot keberangkatan
+                $this->saveKeberangkatanPivot($jamaah, $jamaahData);
+            }
+
+            // Recalculate total keluarga
+            $this->recalculateKeluarga($keluarga->id_keluarga);
 
             if ($diskonData && $diskonData->is_available) {
                 $diskonData->increment('sudah_digunakan');
             }
-
-            if (!empty($data['jamaahs'])) {
-                foreach ($data['jamaahs'] as $index => $jamaahData) {
-                    $upgradeJamaahData = $jamaahData['upgrade_hotels'] ?? [];
-                    unset($jamaahData['upgrade_hotels']);
-
-                    $jamaahData['id_keluarga'] = $keluarga->id_keluarga;
-                    $jamaahData['is_kepala_keluarga'] = $jamaahData['is_kepala_keluarga'] ?? false;
-                    $jamaahData['produk_paket'] = $data['produk_paket'];
-
-                    $feeAgentJamaah = $feeAgentPerJamaah;
-                    if ($index === 0 && $sisaPembulatanFeeAgent != 0) {
-                        $feeAgentJamaah += $sisaPembulatanFeeAgent;
-                    }
-                    $jamaahData['fee_agent'] = $feeAgentJamaah;
-                    $jamaahData['agent_name'] = $data['agent'] ?? null;
-
-                    $jamaahData['status_kawin'] = $jamaahData['status_kawin'] ?? null;
-
-                    $jamaahData['is_pembuatan_passport'] = (bool) ($jamaahData['is_pembuatan_passport'] ?? false);
-                    $jamaahData['pendampingan_fee'] = (int) ($jamaahData['pendampingan_fee'] ?? 0);
-                    $jamaahData['pendampingan_fee_petugas'] = (int) ($jamaahData['pendampingan_fee_petugas'] ?? 0);
-
-                    if (!$jamaahData['is_pembuatan_passport']) {
-                        $jamaahData['pendampingan_fee_petugas'] = 0;
-                    }
-
-                    $jamaahData = $this->handleFileUploads($jamaahData, $index);
-                    $jamaahData['id_keberangkatan'] = $this->generateIdKeberangkatan('PKT', $index);
-
-                    $jamaahData['bulan_keberangkatan'] = $data['bulan_keberangkatan'];
-                    $jamaahData['tahun_keberangkatan'] = $data['tahun_keberangkatan'];
-
-                    if (!empty($data['bulan_harga'])) {
-                        $jamaahData['bulan_harga'] = $data['bulan_harga'];
-                        $jamaahData['tahun_harga'] = $data['tahun_harga'];
-                    }
-                    if (!empty($data['id_produk_keberangkatan'])) {
-                        $jamaahData['id_produk_keberangkatan'] = $data['id_produk_keberangkatan'];
-                    }
-                    if (!empty($data['id_produk_harga_bulanan'])) {
-                        $jamaahData['id_produk_harga_bulanan'] = $data['id_produk_harga_bulanan'];
-                    }
-
-                    // ✅ Diskon per jamaah
-                    $diskonJamaah = (int) $diskonPerOrang;
-                    if ($index === 0 && $sisaPembulatanDiskon != 0) {
-                        $diskonJamaah += (int) $sisaPembulatanDiskon;
-                    }
-
-                    $jamaahData['nilai_diskon'] = (int) $diskonPerOrang;
-                    $jamaahData['total_diskon'] = (int) $diskonJamaah;
-
-                    // ✅ Placeholder, akan dihitung ulang oleh recalculateKeluarga()
-                    $jamaahData['total_tagihan_sebelum_diskon'] = 0;
-                    $jamaahData['total_tagihan_setelah_diskon'] = 0;
-                    $jamaahData['total_dibayar'] = 0;
-                    $jamaahData['total_refund'] = 0;
-                    $jamaahData['sisa_kelebihan_bayar'] = 0;
-                    $jamaahData['sisa_tagihan'] = 0;
-                    $jamaahData['status_pembayaran'] = 'Belum Bayar';
-
-                    $jamaah = Jamaah::create($jamaahData);
-
-                    $this->saveUpgradeHotelsJamaah($jamaah->id_jamaah, $upgradeJamaahData);
-
-                    if (!empty($data['id_produk_keberangkatan'])) {
-                        $keberangkatan = ProdukKeberangkatan::find($data['id_produk_keberangkatan']);
-                        if ($keberangkatan) {
-                            $jamaah->keberangkatan()->attach($keberangkatan->id, [
-                                'id_produk_harga_bulanan' => $idHargaBulanan,
-                                'bulan_keberangkatan' => $keberangkatan->bulan,
-                                'tahun_keberangkatan' => $keberangkatan->tahun,
-                                'bulan_harga' => $hargaBulanan->bulan ?? $keberangkatan->bulan,
-                                'tahun_harga' => $hargaBulanan->tahun ?? $keberangkatan->tahun,
-                                'harga' => (int) $hargaProduk,
-                            ]);
-                        }
-                    }
-                }
-            }
-
-            // ✅ Recalculate dari source of truth
-            $this->recalculateKeluarga($keluarga->id_keluarga);
 
             return $keluarga->fresh();
         });
@@ -296,189 +195,106 @@ class KeluargaService
         return DB::transaction(function () use ($id, $data) {
             $keluarga = $this->getById($id);
 
-            // ✅ Normalisasi keberangkatan_data (override field tunggal)
-            $primaryKeberangkatan = $this->normalizeKeberangkatanData($data);
+            $jamaahsData = $data['jamaahs'] ?? [];
+            unset($data['jamaahs']);
 
-            $hargaProduk = 0;
-            $hargaBulanan = null;
-            $idHargaBulanan = $data['id_produk_harga_bulanan'] ?? null;
-
-            if ($idHargaBulanan) {
-                $hargaBulanan = ProdukHargaBulanan::find($idHargaBulanan);
-                if ($hargaBulanan) {
-                    $hargaProduk = (int) $hargaBulanan->harga;
-                    $data['bulan_harga'] = $hargaBulanan->bulan;
-                    $data['tahun_harga'] = $hargaBulanan->tahun;
-                }
-            } else {
-                $produkKeluarga = ProdukPaket::where('nama_produk', $data['produk_paket'])->first();
-                if ($produkKeluarga) {
-                    $harga = ProdukHargaBulanan::where('produk_paket_id', $produkKeluarga->id_produk)
-                        ->where('bulan', $data['bulan_keberangkatan'])
-                        ->where('tahun', $data['tahun_keberangkatan'])
-                        ->where('is_active', true)
-                        ->first();
-                    if ($harga) {
-                        $hargaProduk = (int) $harga->harga;
-                        $hargaBulanan = $harga;
-                        $data['bulan_harga'] = $harga->bulan;
-                        $data['tahun_harga'] = $harga->tahun;
-                    }
-                }
-            }
-
-            // ✅ Fallback: kalau primary punya harga sendiri, pakai itu
-            if ($primaryKeberangkatan && !empty($primaryKeberangkatan['harga'])) {
-                $hargaProduk = (int) $primaryKeberangkatan['harga'];
-            }
-
-            $jamaahBaru = 0;
-            if (!empty($data['jamaahs'])) {
-                foreach ($data['jamaahs'] as $j) {
-                    if (empty($j['id_jamaah'])) $jamaahBaru++;
-                }
-            }
-            $excludeJamaahIds = $keluarga->jamaahs->pluck('id_jamaah')->toArray();
-            if ($jamaahBaru > 0) {
-                $this->validateKuota($idHargaBulanan, $jamaahBaru, $excludeJamaahIds);
-            }
-
-            $totalDiskonKelompok = 0;
             $diskonData = null;
+            $nilaiDiskon = 0;
             if (!empty($data['id_diskon'])) {
                 $diskonData = Diskon::find($data['id_diskon']);
                 if ($diskonData && $diskonData->is_available) {
-                    $totalDiskonKelompok = (int) $diskonData->nilai_diskon;
+                    $nilaiDiskon = $diskonData->nilai_diskon;
                 }
             }
 
-            $jumlahJamaah = collect($data['jamaahs'] ?? [])->count();
-            $diskonPerOrang = $jumlahJamaah > 0 ? (int) round($totalDiskonKelompok / $jumlahJamaah) : 0;
-            $sisaPembulatanDiskon = (int) ($totalDiskonKelompok - ($diskonPerOrang * $jumlahJamaah));
-
-            $feeAgentTotal = (int) ($data['fee_agent'] ?? 0);
-            $feeAgentPerJamaah = $jumlahJamaah > 0 ? (int) round($feeAgentTotal / $jumlahJamaah) : 0;
-            $sisaPembulatanFeeAgent = $feeAgentTotal - ($feeAgentPerJamaah * $jumlahJamaah);
-
-            $data['fee_agent'] = $feeAgentTotal;
-            $data['nilai_diskon'] = (int) $diskonPerOrang;
-            $data['total_diskon'] = (int) $totalDiskonKelompok;
-
-            $upgradeKeluargaData = $data['upgrade_hotels'] ?? [];
-            unset($data['upgrade_hotels']);
-
-            $oldDiskonId = $keluarga->id_diskon;
-            $keluarga->update($data);
-
-            $this->saveUpgradeHotelsKeluarga($keluarga->id_keluarga, $upgradeKeluargaData);
-
-            if ($oldDiskonId && $oldDiskonId != ($data['id_diskon'] ?? null)) {
-                $oldDiskon = Diskon::find($oldDiskonId);
+            // Handle diskon usage count
+            if ($keluarga->id_diskon && $keluarga->id_diskon != ($data['id_diskon'] ?? null)) {
+                $oldDiskon = Diskon::find($keluarga->id_diskon);
                 if ($oldDiskon) $oldDiskon->decrement('sudah_digunakan');
             }
-            if ($diskonData && $diskonData->is_available && $oldDiskonId != ($data['id_diskon'] ?? null)) {
+            if ($diskonData && $diskonData->is_available && $keluarga->id_diskon != ($data['id_diskon'] ?? null)) {
                 $diskonData->increment('sudah_digunakan');
             }
 
-            if (!empty($data['jamaahs'])) {
-                $existingIds = collect($data['jamaahs'])->pluck('id_jamaah')->filter()->toArray();
-                $keluarga->jamaahs()->whereNotIn('id_jamaah', $existingIds)->delete();
+            $jumlahJamaah = count($jamaahsData);
+            $totalFeeAgent = (int) ($data['fee_agent'] ?? 0);
+            $feeAgentPerJamaah = $jumlahJamaah > 0 ? (int) round($totalFeeAgent / $jumlahJamaah) : 0;
+            $diskonPerJamaah = $jumlahJamaah > 0 ? (int) round($nilaiDiskon / $jumlahJamaah) : 0;
 
-                foreach ($data['jamaahs'] as $index => $jamaahData) {
-                    $upgradeJamaahData = $jamaahData['upgrade_hotels'] ?? [];
-                    unset($jamaahData['upgrade_hotels']);
+            $data['jumlah_jamaah'] = $jumlahJamaah;
+            $data['agent'] = $data['agent'] ?? null;
+            $data['fee_agent'] = $totalFeeAgent;
+            $data['fee_agent_per_jamaah'] = $feeAgentPerJamaah;
+            $data['id_diskon'] = $data['id_diskon'] ?? null;
+            $data['nilai_diskon'] = $nilaiDiskon;
+            $data['diskon_per_jamaah'] = $diskonPerJamaah;
 
-                    $jamaahData['id_keluarga'] = $keluarga->id_keluarga;
-                    $jamaahData['produk_paket'] = $data['produk_paket'];
-                    $jamaahData['nilai_diskon'] = (int) $diskonPerOrang;
-
-                    $feeAgentJamaah = $feeAgentPerJamaah;
-                    if ($index === 0 && $sisaPembulatanFeeAgent != 0) {
-                        $feeAgentJamaah += $sisaPembulatanFeeAgent;
-                    }
-                    $jamaahData['fee_agent'] = $feeAgentJamaah;
-                    $jamaahData['agent_name'] = $data['agent'] ?? null;
-
-                    $jamaahData['status_kawin'] = $jamaahData['status_kawin'] ?? null;
-
-                    $jamaahData['is_pembuatan_passport'] = (bool) ($jamaahData['is_pembuatan_passport'] ?? false);
-                    $jamaahData['pendampingan_fee'] = (int) ($jamaahData['pendampingan_fee'] ?? 0);
-                    $jamaahData['pendampingan_fee_petugas'] = (int) ($jamaahData['pendampingan_fee_petugas'] ?? 0);
-
-                    if (!$jamaahData['is_pembuatan_passport']) {
-                        $jamaahData['pendampingan_fee_petugas'] = 0;
-                    }
-
-                    $jamaahData = $this->handleFileUploads($jamaahData, $index, $jamaahData['id_jamaah'] ?? null);
-
-                    $jamaahData['bulan_keberangkatan'] = $data['bulan_keberangkatan'];
-                    $jamaahData['tahun_keberangkatan'] = $data['tahun_keberangkatan'];
-
-                    if (!empty($data['bulan_harga'])) {
-                        $jamaahData['bulan_harga'] = $data['bulan_harga'];
-                        $jamaahData['tahun_harga'] = $data['tahun_harga'];
-                    }
-                    if (!empty($data['id_produk_keberangkatan'])) {
-                        $jamaahData['id_produk_keberangkatan'] = $data['id_produk_keberangkatan'];
-                    }
-                    if (!empty($data['id_produk_harga_bulanan'])) {
-                        $jamaahData['id_produk_harga_bulanan'] = $data['id_produk_harga_bulanan'];
-                    }
-
-                    // ✅ Diskon per jamaah
-                    $diskonJamaah = (int) $diskonPerOrang;
-                    if ($index === 0 && $sisaPembulatanDiskon != 0) {
-                        $diskonJamaah += (int) $sisaPembulatanDiskon;
-                    }
-                    $jamaahData['total_diskon'] = (int) $diskonJamaah;
-
-                    if (empty($jamaahData['id_jamaah'])) {
-                        // ✅ JAMAHA BARU — placeholder, dihitung oleh recalculateKeluarga()
-                        $jamaahData['id_keberangkatan'] = $this->generateIdKeberangkatan('PKT', $index);
-                        $jamaahData['total_tagihan_sebelum_diskon'] = 0;
-                        $jamaahData['total_tagihan_setelah_diskon'] = 0;
-                        $jamaahData['total_dibayar'] = 0;
-                        $jamaahData['total_refund'] = 0;
-                        $jamaahData['sisa_kelebihan_bayar'] = 0;
-                        $jamaahData['sisa_tagihan'] = 0;
-                        $jamaahData['status_pembayaran'] = 'Belum Bayar';
-
-                        $jamaah = Jamaah::create($jamaahData);
-                        $this->saveUpgradeHotelsJamaah($jamaah->id_jamaah, $upgradeJamaahData);
-
-                        if (!empty($data['id_produk_keberangkatan'])) {
-                            $keberangkatan = ProdukKeberangkatan::find($data['id_produk_keberangkatan']);
-                            if ($keberangkatan) {
-                                $pivotPayload = $this->buildPivotPayload($data, $primaryKeberangkatan, $keberangkatan, $hargaProduk);
-                                $jamaah->keberangkatan()->attach($keberangkatan->id, $pivotPayload);
-                            }
-                        }
-                    } else {
-                        // ✅ JAMAHA EXISTING
-                        // JANGAN set total_tagihan_sebelum_diskon / setelah_diskon / sisa_tagihan
-                        // semua akan di-recompute oleh recalculateKeluarga() dari source of truth
-                        $jamaah = Jamaah::find($jamaahData['id_jamaah']);
-                        if ($jamaah) {
-                            $jamaah->update($jamaahData);
-                            $this->saveUpgradeHotelsJamaah($jamaah->id_jamaah, $upgradeJamaahData);
-
-                            if (!empty($data['id_produk_keberangkatan'])) {
-                                $keberangkatan = ProdukKeberangkatan::find($data['id_produk_keberangkatan']);
-                                if ($keberangkatan) {
-                                    $pivotPayload = $this->buildPivotPayload($data, $primaryKeberangkatan, $keberangkatan, $hargaProduk);
-                                    $jamaah->keberangkatan()->sync([$keberangkatan->id => $pivotPayload]);
-                                }
-                            } else {
-                                $jamaah->keberangkatan()->detach();
-                            }
-                        }
-                    }
-                }
+            // Total upgrade keluarga
+            $totalUpgradeKeluarga = 0;
+            $upgradeKeluargaData = [];
+            foreach (($data['upgrade_hotels'] ?? []) as $up) {
+                $hargaPerPax = (int) ($up['harga_per_pax'] ?? 0);
+                $jumlahPax   = (int) ($up['jumlah_pax'] ?? 1);
+                $totalUpgradeKeluarga += $hargaPerPax * $jumlahPax;
+                $upgradeKeluargaData[] = $up;
             }
+            unset($data['upgrade_hotels']);
 
-            // ✅ Refresh relasi agar harga_produk terbaru
-            $keluarga->refresh();
-            $keluarga->load(['jamaahs.upgradeHotels', 'upgradeHotels']);
+            $data['total_upgrade_hotel'] = $totalUpgradeKeluarga;
+            $data['upgrade_hotel_per_jamaah'] = $jumlahJamaah > 0
+                ? (int) round($totalUpgradeKeluarga / $jumlahJamaah)
+                : 0;
+
+            $keluarga->update($data);
+
+            // Ganti upgrade hotel level keluarga
+            $this->saveUpgradeHotelsKeluarga($keluarga->id_keluarga, $upgradeKeluargaData);
+
+            // Hapus jamaah lama yang tidak ada di payload baru
+            $existingIds = array_filter(array_column($jamaahsData, 'id_jamaah'));
+            Jamaah::where('id_keluarga', $keluarga->id_keluarga)
+                ->when(!empty($existingIds), fn($q) => $q->whereNotIn('id_jamaah', $existingIds))
+                ->delete();
+
+            // Update / create jamaah
+            foreach ($jamaahsData as $index => $jamaahData) {
+                $jamaahData = $this->normalizeJamaahData(
+                    $jamaahData,
+                    $data,
+                    $index,
+                    $feeAgentPerJamaah,
+                    $diskonPerJamaah,
+                    $data['id_diskon'] ?? null,
+                    $nilaiDiskon,
+                    $totalUpgradeKeluarga,
+                    $jumlahJamaah
+                );
+
+                $upgradeHotelsJamaah = $jamaahData['upgrade_hotels'] ?? [];
+                unset($jamaahData['upgrade_hotels']);
+
+                $jamaahData['id_keluarga'] = $keluarga->id_keluarga;
+
+                $jamaahId = $jamaahData['id_jamaah'] ?? null;
+                unset($jamaahData['id_jamaah']);
+
+                if ($jamaahId) {
+                    $jamaah = Jamaah::find($jamaahId);
+                    if ($jamaah) {
+                        $jamaah->update($jamaahData);
+                    } else {
+                        $jamaah = Jamaah::create($jamaahData);
+                    }
+                } else {
+                    $jamaah = Jamaah::create($jamaahData);
+                }
+
+                if (!empty($upgradeHotelsJamaah)) {
+                    $this->saveUpgradeHotelsJamaah($jamaah->id_jamaah, $upgradeHotelsJamaah);
+                }
+
+                $this->saveKeberangkatanPivot($jamaah, $jamaahData);
+            }
 
             $this->recalculateKeluarga($keluarga->id_keluarga);
 
@@ -487,137 +303,8 @@ class KeluargaService
     }
 
     // ==========================================
-    // SAVE UPGRADE HOTELS (PER PAX)
+    // DELETE
     // ==========================================
-    private function saveUpgradeHotelsKeluarga($idKeluarga, array $upgradeHotels)
-    {
-        JamaahUpgradeHotel::where('id_keluarga', $idKeluarga)
-            ->whereNull('id_jamaah')
-            ->delete();
-
-        $jumlahJamaah = (int) Jamaah::where('id_keluarga', $idKeluarga)->count();
-        $jumlahPax = max(1, $jumlahJamaah);
-
-        foreach ($upgradeHotels as $item) {
-            $idHotel = $item['id_hotel'] ?? null;
-            if (!$idHotel) continue;
-
-            $hargaPerPax = (int) ($item['harga_per_pax'] ?? 0);
-            $totalHarga  = $hargaPerPax * $jumlahPax;
-
-            JamaahUpgradeHotel::create([
-                'id_keluarga'     => $idKeluarga,
-                'id_jamaah'       => null,
-                'id_hotel'        => $idHotel,
-                'id_kamar'        => $item['id_kamar'] ?? null,
-                'tipe_kamar'      => $item['tipe_kamar'] ?? null,
-                'harga_per_pax'   => $hargaPerPax,
-                'jumlah_pax'      => $jumlahPax,
-                'total_harga'     => $totalHarga,
-                'jumlah_kamar'    => $jumlahPax,
-                'durasi_menginap' => 1,
-                'harga_per_malam' => 0,
-                'catatan'         => $item['catatan'] ?? null,
-            ]);
-        }
-    }
-
-    private function saveUpgradeHotelsJamaah($idJamaah, array $upgradeHotels)
-    {
-        JamaahUpgradeHotel::where('id_jamaah', $idJamaah)->delete();
-
-        foreach ($upgradeHotels as $item) {
-            $idHotel = $item['id_hotel'] ?? null;
-            if (!$idHotel) continue;
-
-            $hargaPerPax = (int) ($item['harga_per_pax'] ?? 0);
-            $jumlahPax   = 1;
-            $totalHarga  = $hargaPerPax * $jumlahPax;
-
-            JamaahUpgradeHotel::create([
-                'id_jamaah'       => $idJamaah,
-                'id_keluarga'     => null,
-                'id_hotel'        => $idHotel,
-                'id_kamar'        => $item['id_kamar'] ?? null,
-                'tipe_kamar'      => $item['tipe_kamar'] ?? null,
-                'harga_per_pax'   => $hargaPerPax,
-                'jumlah_pax'      => $jumlahPax,
-                'total_harga'     => $totalHarga,
-                'jumlah_kamar'    => 1,
-                'durasi_menginap' => 1,
-                'harga_per_malam' => 0,
-                'catatan'         => $item['catatan'] ?? null,
-            ]);
-        }
-    }
-
-    private function validateKuota($idHargaBulanan, $jumlahOrang, $excludeJamaahIds = [])
-    {
-        if (!$idHargaBulanan) return;
-
-        $hargaBulanan = ProdukHargaBulanan::find($idHargaBulanan);
-        if (!$hargaBulanan) return;
-        if ($hargaBulanan->kuota <= 0) return;
-
-        $query = DB::table('jamaah_keberangkatans')
-            ->where('id_produk_harga_bulanan', $idHargaBulanan);
-
-        if (!empty($excludeJamaahIds)) {
-            $query->whereNotIn('id_jamaah', $excludeJamaahIds);
-        }
-
-        $terpakai = $query->count();
-        $sisa = max(0, $hargaBulanan->kuota - $terpakai);
-        $label = $hargaBulanan->bulan_formatted . ' ' . $hargaBulanan->tahun;
-
-        if ($sisa <= 0) {
-            throw new \Exception(
-                "Kuota untuk harga {$label} sudah PENUH ({$terpakai}/{$hargaBulanan->kuota} orang)."
-            );
-        }
-        if ($jumlahOrang > $sisa) {
-            throw new \Exception(
-                "Kuota tidak mencukupi untuk harga {$label}. Sisa: {$sisa} orang, diminta: {$jumlahOrang} orang."
-            );
-        }
-    }
-
-    private function handleFileUploads(array $jamaahData, $index, $idJamaah = null)
-    {
-        $fileFields = [
-            'file_ktp_kk' => 'ktp',
-            'file_vaksin' => 'vaksin',
-            'file_visa' => 'visa',
-            'file_paspor' => 'paspor'
-        ];
-
-        foreach ($fileFields as $field => $label) {
-            if (isset($jamaahData[$field]) && $jamaahData[$field] instanceof \Illuminate\Http\UploadedFile) {
-                $file = $jamaahData[$field];
-                $filename = time() . '_' . $index . '_' . $label . '.' . $file->getClientOriginalExtension();
-                $path = $file->storeAs('jamaah/dokumen', $filename, 'public');
-                $jamaahData[$field] = $path;
-            } else {
-                unset($jamaahData[$field]);
-            }
-        }
-
-        return $jamaahData;
-    }
-
-    public function cleanupUploadedFiles(array $validated)
-    {
-        if (empty($validated['jamaahs'])) return;
-
-        foreach ($validated['jamaahs'] as $jamaah) {
-            foreach (['file_ktp_kk', 'file_vaksin', 'file_visa', 'file_paspor'] as $field) {
-                if (!empty($jamaah[$field]) && is_string($jamaah[$field]) && Storage::disk('public')->exists($jamaah[$field])) {
-                    Storage::disk('public')->delete($jamaah[$field]);
-                }
-            }
-        }
-    }
-
     public function delete($id)
     {
         return DB::transaction(function () use ($id) {
@@ -628,8 +315,18 @@ class KeluargaService
                 if ($diskon) $diskon->decrement('sudah_digunakan');
             }
 
+            foreach ($keluarga->jamaahs as $jamaah) {
+                foreach (['file_ktp_kk', 'file_vaksin', 'file_visa', 'file_paspor'] as $field) {
+                    if ($jamaah->$field && Storage::disk('public')->exists($jamaah->$field)) {
+                        Storage::disk('public')->delete($jamaah->$field);
+                    }
+                }
+                JamaahUpgradeHotel::where('id_jamaah', $jamaah->id_jamaah)->delete();
+                $jamaah->delete();
+            }
+
             JamaahUpgradeHotel::where('id_keluarga', $keluarga->id_keluarga)->delete();
-            $keluarga->jamaahs()->delete();
+
             $nama = $keluarga->nama_keluarga;
             $keluarga->delete();
 
@@ -638,267 +335,394 @@ class KeluargaService
     }
 
     // ==========================================
-    // ✅ RECALCULATE KELUARGA (FIXED - source of truth)
+    // RECALCULATE KELUARGA
     // ==========================================
-    public function recalculateKeluarga($keluargaId)
+    public function recalculateKeluarga($idKeluarga)
     {
-        $keluarga = $this->getById($keluargaId);
-        $jamaahs = $keluarga->jamaahs;
+        $keluarga = Keluarga::with(['jamaahs', 'upgradeHotels'])->find($idKeluarga);
+        if (!$keluarga) return;
 
-        $jumlahJamaah = $jamaahs->count();
+        $totalTagihan = 0;
+        $totalDibayar = 0;
+        $totalRefund  = 0;
 
-        // Total upgrade keluarga (semua record id_keluarga, id_jamaah null)
-        $totalUpgradeKeluarga = (int) $keluarga->upgradeHotels->sum('total_harga');
-        $upgradeKeluargaPerJamaah = $jumlahJamaah > 0
-            ? (int) round($totalUpgradeKeluarga / $jumlahJamaah)
-            : 0;
-
-        foreach ($jamaahs as $jamaah) {
-            // ✅ Base = harga produk + passport (tanpa upgrade)
-            $baseKotor = $this->computeBaseTagihan($jamaah);
-
-            // ✅ Upgrade personal (hanya record id_jamaah terisi)
-            $upgradePersonal = (int) $jamaah->upgradeHotels->sum('total_harga');
-
-            // ✅ Total kotor = base + upgrade personal + share upgrade keluarga
-            $totalKotor = $baseKotor + $upgradePersonal + $upgradeKeluargaPerJamaah;
-
-            $totalDiskonJamaah = (int) $jamaah->total_diskon;
-            $setelahDiskon = max(0, $totalKotor - $totalDiskonJamaah);
-
-            $totalDibayar = (int) $jamaah->total_dibayar;
-            $totalRefundJamaah = (int) ($jamaah->total_refund ?? 0);
-
-            $sisa = max(0, $setelahDiskon - $totalDibayar);
-            $kelebihanJamaah = max(0, $totalDibayar - $setelahDiskon);
-
-            $status = $this->determinePaymentStatus($totalDibayar, $setelahDiskon);
-
-            $jamaah->update([
-                'total_tagihan_sebelum_diskon' => (int) $totalKotor,
-                'total_tagihan_setelah_diskon' => (int) $setelahDiskon,
-                'sisa_tagihan'                 => (int) $sisa,
-                'sisa_kelebihan_bayar'         => max(0, $kelebihanJamaah - $totalRefundJamaah),
-                'status_pembayaran'            => $status,
-            ]);
+        foreach ($keluarga->jamaahs as $jamaah) {
+            $totalTagihan += (int) $jamaah->total_tagihan_setelah_diskon;
+            $totalDibayar += (int) $jamaah->total_dibayar;
+            $totalRefund  += (int) $jamaah->total_refund;
         }
 
-        // ==========================================
-        // Recalculate KELUARGA (agregat)
-        // ==========================================
-        $keluarga = $this->getById($keluargaId);
-        $jamaahs = $keluarga->jamaahs;
+        $sisa = max(0, $totalTagihan - $totalDibayar);
+        $kelebihan = max(0, $totalDibayar - $totalTagihan);
 
-        $totalKotor = (int) $jamaahs->sum('total_tagihan_sebelum_diskon');
-        $totalDibayar = (int) $jamaahs->sum('total_dibayar');
-        $totalRefund = (int) $jamaahs->sum('total_refund');
-        $totalDiskon = (int) $jamaahs->sum('total_diskon');
-        $totalSetelahDiskon = max(0, $totalKotor - $totalDiskon);
-
-        $sisaTagihan = max(0, $totalSetelahDiskon - $totalDibayar);
-        $kelebihanBayar = max(0, $totalDibayar - $totalSetelahDiskon);
-        $diskonPerOrang = $jamaahs->count() > 0
-            ? (int) round($totalDiskon / $jamaahs->count())
-            : 0;
+        $status = 'Belum Bayar';
+        if ($sisa <= 0) {
+            $status = 'Lunas';
+        } elseif ($totalDibayar > 0) {
+            $status = 'DP';
+        }
 
         $keluarga->update([
-            'total_tagihan_sebelum_diskon' => (int) $totalKotor,
-            'nilai_diskon'                 => (int) $diskonPerOrang,
-            'total_diskon'                 => (int) $totalDiskon,
-            'total_tagihan_setelah_diskon' => (int) $totalSetelahDiskon,
-            'total_dibayar'                => (int) $totalDibayar,
-            'total_refund'                 => (int) $totalRefund,
-            'sisa_kelebihan_bayar'         => max(0, $kelebihanBayar - $totalRefund),
-            'sisa_tagihan'                 => (int) $sisaTagihan,
-            'status_pembayaran'            => $this->determinePaymentStatus($totalDibayar, $totalSetelahDiskon),
+            'jumlah_jamaah'         => $keluarga->jamaahs->count(),
+            'total_tagihan'         => $totalTagihan,
+            'total_dibayar'         => $totalDibayar,
+            'total_refund'          => $totalRefund,
+            'sisa_tagihan'          => $sisa,
+            'sisa_kelebihan_bayar'  => max(0, $kelebihan - $totalRefund),
+            'status_pembayaran'     => $status,
         ]);
     }
 
-    private function determinePaymentStatus($totalDibayar, $totalTagihan)
-    {
-        if ($totalDibayar == 0) return 'Belum Bayar';
-        if ($totalDibayar >= $totalTagihan) return 'Lunas';
-        if ($totalDibayar >= $totalTagihan * 0.5) return 'Setoran';
-        return 'DP';
+    // ==========================================
+    // HELPERS
+    // ==========================================
+    private function normalizeJamaahData(
+        array $jamaahData,
+        array $keluargaData,
+        int $index,
+        int $feeAgentPerJamaah,
+        int $diskonPerJamaah,
+        $idDiskon,
+        int $nilaiDiskon,
+        int $totalUpgradeKeluarga,
+        int $jumlahJamaah
+    ): array {
+        $jamaahData['is_kepala_keluarga'] = ($index === 0) || !empty($jamaahData['is_kepala_keluarga']);
+        $jamaahData['hubungan_keluarga'] = $jamaahData['hubungan_keluarga'] ?? null;
+
+        // Default produk / agent / diskon dari level keluarga
+        $jamaahData['produk_paket'] = $jamaahData['produk_paket'] ?? ($keluargaData['produk_paket'] ?? null);
+        $jamaahData['agent_name']   = $jamaahData['agent_name'] ?? ($keluargaData['agent'] ?? null);
+        $jamaahData['fee_agent']    = $feeAgentPerJamaah;
+        $jamaahData['id_diskon']    = $idDiskon;
+        $jamaahData['nilai_diskon'] = $diskonPerJamaah;
+        $jamaahData['total_diskon'] = $diskonPerJamaah;
+
+        // Kota asal default dari flow keluarga
+        if (empty($jamaahData['kota_asal']) && !empty($keluargaData['kota_asal_default'])) {
+            $jamaahData['kota_asal'] = $keluargaData['kota_asal_default'];
+        }
+
+        // Bumi pulau & bandara dari kota asal
+        $kota = KotaAsal::where('nama_kota', $jamaahData['kota_asal'] ?? null)->first();
+        if ($kota) {
+            $jamaahData['pulau'] = $kota->pulau;
+            $jamaahData['bandara_keberangkatan'] = $kota->bandara_terdekat;
+        }
+
+        // Passport
+        $jamaahData['is_pembuatan_passport'] = (bool) ($jamaahData['is_pembuatan_passport'] ?? false);
+        $jamaahData['pendampingan_fee'] = (int) ($jamaahData['pendampingan_fee'] ?? 0);
+        $jamaahData['pendampingan_fee_petugas'] = (int) ($jamaahData['pendampingan_fee_petugas'] ?? 0);
+        if (!$jamaahData['is_pembuatan_passport']) {
+            $jamaahData['pendampingan_fee_petugas'] = 0;
+        }
+
+        // Default keberangkatan dari keluarga
+        if (empty($jamaahData['bulan_keberangkatan']) && !empty($keluargaData['bulan_keberangkatan'])) {
+            $jamaahData['bulan_keberangkatan'] = $keluargaData['bulan_keberangkatan'];
+            $jamaahData['tahun_keberangkatan'] = $keluargaData['tahun_keberangkatan'];
+            $jamaahData['bulan_harga']         = $keluargaData['bulan_harga'];
+            $jamaahData['tahun_harga']         = $keluargaData['tahun_harga'];
+        }
+
+        // Keberangkatan data (untuk pivot)
+        if (empty($jamaahData['keberangkatan_data']) && !empty($keluargaData['id_produk_keberangkatan'])) {
+            $jamaahData['keberangkatan_data'] = [[
+                'id_produk_keberangkatan' => $keluargaData['id_produk_keberangkatan'],
+                'id_produk_harga_bulanan' => $keluargaData['id_produk_harga_bulanan'] ?? null,
+                'harga'                   => $keluargaData['harga_default'] ?? 0,
+                'bulan_harga'             => $keluargaData['bulan_harga'] ?? null,
+                'tahun_harga'             => $keluargaData['tahun_harga'] ?? null,
+            ]];
+        }
+
+        // Total upgrade per jamaah (personal + share keluarga)
+        $upgradeShare = $jumlahJamaah > 0 ? (int) round($totalUpgradeKeluarga / $jumlahJamaah) : 0;
+
+        // harga produk & tagihan
+        $hargaProduk = 0;
+        if (!empty($jamaahData['keberangkatan_data'][0]['harga'])) {
+            $hargaProduk = (int) $jamaahData['keberangkatan_data'][0]['harga'];
+        }
+
+        $passportFee = $jamaahData['pendampingan_fee'] + $jamaahData['pendampingan_fee_petugas'];
+        $totalTagihanKotor = $hargaProduk + $passportFee + $upgradeShare;
+        $totalTagihanSetelahDiskon = max(0, $totalTagihanKotor - $diskonPerJamaah);
+
+        $jamaahData['total_tagihan_sebelum_diskon'] = $totalTagihanKotor;
+        $jamaahData['total_tagihan_setelah_diskon'] = $totalTagihanSetelahDiskon;
+
+        $totalDibayar = (int) ($jamaahData['total_dibayar'] ?? 0);
+        $jamaahData['total_dibayar'] = $totalDibayar;
+        $jamaahData['total_refund'] = 0;
+        $jamaahData['sisa_tagihan'] = max(0, $totalTagihanSetelahDiskon - $totalDibayar);
+        $jamaahData['sisa_kelebihan_bayar'] = max(0, $totalDibayar - $totalTagihanSetelahDiskon);
+
+        if ($jamaahData['sisa_tagihan'] <= 0) {
+            $jamaahData['status_pembayaran'] = 'Lunas';
+        } elseif ($totalDibayar <= 0) {
+            $jamaahData['status_pembayaran'] = 'Belum Bayar';
+        } else {
+            $jamaahData['status_pembayaran'] = 'DP';
+        }
+
+        return $jamaahData;
     }
 
-    private function generateIdKeberangkatan($kodeProduk, $index)
+    private function saveKeberangkatanPivot(Jamaah $jamaah, array $jamaahData): void
     {
-        $year = date('Y');
-        $month = date('m');
-        $index = (int) $index;
-        $number = str_pad($index + 1, 3, '0', STR_PAD_LEFT);
-        return "{$kodeProduk}-{$year}{$month}-{$number}";
+        $keberangkatanData = $jamaahData['keberangkatan_data'] ?? [];
+        if (empty($keberangkatanData)) return;
+
+        $pivotData = [];
+        foreach ($keberangkatanData as $item) {
+            $keberangkatanId = $item['id_produk_keberangkatan'] ?? null;
+            if (!$keberangkatanId) continue;
+
+            $keberangkatan = ProdukKeberangkatan::find($keberangkatanId);
+            if (!$keberangkatan) continue;
+
+            $pivotData[$keberangkatanId] = [
+                'id_produk_harga_bulanan' => !empty($item['id_produk_harga_bulanan']) ? $item['id_produk_harga_bulanan'] : null,
+                'bulan_keberangkatan' => (int) $keberangkatan->bulan,
+                'tahun_keberangkatan' => (int) $keberangkatan->tahun,
+                'bulan_harga' => !empty($item['bulan_harga']) ? (int) $item['bulan_harga'] : (int) $keberangkatan->bulan,
+                'tahun_harga' => !empty($item['tahun_harga']) ? (int) $item['tahun_harga'] : (int) $keberangkatan->tahun,
+                'harga' => (int) ($item['harga'] ?? 0),
+            ];
+        }
+        if (!empty($pivotData)) {
+            $jamaah->keberangkatan()->sync($pivotData);
+        }
     }
 
-    public function getProdukPakets()
+    private function saveUpgradeHotelsKeluarga($idKeluarga, array $upgradeHotels): void
     {
-        return ProdukPaket::orderBy('nama_produk')->get();
-    }
+        JamaahUpgradeHotel::where('id_keluarga', $idKeluarga)->whereNull('id_jamaah')->delete();
 
-    public function getKotaAsals()
-    {
-        return KotaAsal::orderBy('nama_kota')->get();
-    }
+        foreach ($upgradeHotels as $item) {
+            $idHotel = $item['id_hotel'] ?? null;
+            if (!$idHotel) continue;
 
-    public function getHubunganOptions()
-    {
-        return [
-            'Kepala Keluarga', 'Istri', 'Suami', 'Anak', 'Orang Tua',
-            'Saudara', 'Mertua', 'Cucu', 'Keponakan', 'Lainnya'
-        ];
-    }
+            $hargaPerPax = (int) ($item['harga_per_pax'] ?? 0);
+            $jumlahPax   = (int) ($item['jumlah_pax'] ?? 1);
 
-    public function getDiskons()
-    {
-        return Diskon::available()->orderBy('nama_diskon')->get();
-    }
-
-    public function getKeberangkatanByProduk($namaProduk, $excludeJamaahIds = [])
-    {
-        $produk = ProdukPaket::where('nama_produk', $namaProduk)->first();
-        if (!$produk) return ['keberangkatan' => [], 'harga_bulanan' => []];
-
-        $hargaBulanan = ProdukHargaBulanan::where('produk_paket_id', $produk->id_produk)
-            ->where('is_active', true)
-            ->orderBy('tahun')->orderBy('bulan')
-            ->get()
-            ->map(function ($h) use ($excludeJamaahIds) {
-                $query = DB::table('jamaah_keberangkatans')
-                    ->where('id_produk_harga_bulanan', $h->id);
-
-                if (!empty($excludeJamaahIds)) {
-                    $query->whereNotIn('id_jamaah', $excludeJamaahIds);
-                }
-
-                $terpakai = $query->count();
-                $isFull = $h->kuota > 0 && $terpakai >= $h->kuota;
-                $sisa = $h->kuota > 0 ? max(0, $h->kuota - $terpakai) : -1;
-
-                if ($h->kuota <= 0) $kuotaFormatted = 'Tidak Terbatas';
-                elseif ($isFull) $kuotaFormatted = 'PENUH (' . $h->kuota . ')';
-                else $kuotaFormatted = 'Sisa ' . $sisa . '/' . $h->kuota;
-
-                return [
-                    'id' => $h->id, 'bulan' => $h->bulan, 'tahun' => $h->tahun,
-                    'bulan_formatted' => $h->bulan_formatted,
-                    'harga' => (int) $h->harga,
-                    'harga_formatted' => 'Rp ' . number_format($h->harga, 0, ',', '.'),
-                    'kuota' => $h->kuota ?? 0, 'kuota_terpakai' => $terpakai,
-                    'kuota_sisa' => $sisa, 'is_full' => $isFull,
-                    'kuota_formatted' => $kuotaFormatted,
-                ];
-            })->values()->toArray();
-
-        $keberangkatan = ProdukKeberangkatan::where('produk_paket_id', $produk->id_produk)
-            ->where('is_active', true)
-            ->orderBy('tahun')->orderBy('bulan')
-            ->get()
-            ->map(function ($k) use ($hargaBulanan) {
-                $hargaDefault = collect($hargaBulanan)->first(function ($h) use ($k) {
-                    return $h['bulan'] == $k->bulan && $h['tahun'] == $k->tahun;
-                });
-                return [
-                    'id' => $k->id, 'bulan' => $k->bulan, 'tahun' => $k->tahun,
-                    'bulan_formatted' => $k->bulan_formatted,
-                    'keberangkatan_formatted' => $k->keberangkatan_formatted,
-                    'harga_default' => $hargaDefault ? (int) $hargaDefault['harga'] : 0,
-                    'harga_default_formatted' => $hargaDefault ? $hargaDefault['harga_formatted'] : 'Rp 0',
-                    'id_harga_default' => $hargaDefault ? (int) $hargaDefault['id'] : null,
-                    'kuota_default' => $hargaDefault ? ($hargaDefault['kuota'] ?? 0) : 0,
-                    'kuota_default_formatted' => $hargaDefault ? $hargaDefault['kuota_formatted'] : 'Tidak Terbatas',
-                    'kuota_default_is_full' => $hargaDefault ? $hargaDefault['is_full'] : false,
-                ];
-            })->values()->toArray();
-
-        return ['keberangkatan' => $keberangkatan, 'harga_bulanan' => $hargaBulanan];
-    }
-
-    public function prosesRefund($keluargaId, array $data)
-    {
-        return DB::transaction(function () use ($keluargaId, $data) {
-            $keluarga = $this->getById($keluargaId);
-
-            $jumlahRefund = (int) ($data['jumlah_refund'] ?? 0);
-            $maxRefund    = (int) $keluarga->sisa_kelebihan_bayar;
-
-            if ($jumlahRefund <= 0) {
-                throw new \Exception('Jumlah refund harus lebih dari 0.');
-            }
-            if ($jumlahRefund > $maxRefund) {
-                throw new \Exception(
-                    'Jumlah refund melebihi sisa kelebihan bayar. Maksimal: Rp ' .
-                    number_format($maxRefund, 0, ',', '.')
-                );
-            }
-
-            $jenisRefund = JenisPembayaran::byKode('REFUND')->first();
-
-            if (!$jenisRefund) {
-                $jenisRefund = JenisPembayaran::create([
-                    'nama'       => 'Refund',
-                    'keterangan' => 'Pengembalian dana ke jamaah (kelebihan bayar / pindah produk)',
-                ]);
-            }
-
-            $jamaahs = $keluarga->jamaahs;
-            $totalTagihanKeluarga = (int) $keluarga->total_tagihan_setelah_diskon;
-
-            $refundPerJamaah = [];
-            $sisaRefund = $jumlahRefund;
-
-            foreach ($jamaahs as $idx => $jamaah) {
-                if ($idx === $jamaahs->count() - 1) {
-                    $nominal = $sisaRefund;
-                } else {
-                    $proporsi = $totalTagihanKeluarga > 0
-                        ? $jamaah->total_tagihan_setelah_diskon / $totalTagihanKeluarga
-                        : 1 / $jamaahs->count();
-                    $nominal = (int) round($jumlahRefund * $proporsi);
-                    $sisaRefund -= $nominal;
-                }
-                $refundPerJamaah[] = [
-                    'jamaah' => $jamaah,
-                    'nominal' => max(0, $nominal),
-                ];
-            }
-
-            foreach ($refundPerJamaah as $item) {
-                if ($item['nominal'] <= 0) continue;
-                $jamaah = $item['jamaah'];
-
-                TransaksiPembayaran::create([
-                    'id_jamaah'            => $jamaah->id_jamaah,
-                    'id_metode_pembayaran' => $data['id_metode_pembayaran'],
-                    'id_jenis_transaksi'   => null,
-                    'id_jenis_pembayaran'  => $jenisRefund->id_jenis_pembayaran,
-                    'tanggal_transaksi'    => $data['tanggal_transaksi'] ?? now()->toDateString(),
-                    'jumlah_bayar'         => $item['nominal'],
-                    'jenis_mutasi'         => 'keluar',
-                    'bukti_pembayaran'     => $data['bukti_pembayaran'] ?? null,
-                    'keterangan'           => $data['keterangan'] ?? 'Pengembalian kelebihan bayar keluarga',
-                    'keterangan_refund'    => $data['keterangan_refund'] ?? null,
-                    'created_by'           => Auth::user()->name ?? 'System',
-                ]);
-
-                $totalRefundJamaah = (int) ($jamaah->total_refund ?? 0) + $item['nominal'];
-                $sisaKelebihanJamaah = max(0, $jamaah->kelebihan_bayar - $totalRefundJamaah);
-
-                $jamaah->update([
-                    'total_refund'         => $totalRefundJamaah,
-                    'sisa_kelebihan_bayar' => $sisaKelebihanJamaah,
-                ]);
-            }
-
-            $totalRefundKeluarga = (int) ($keluarga->total_refund ?? 0) + $jumlahRefund;
-            $sisaKelebihanKeluarga = max(0, $keluarga->kelebihan_bayar - $totalRefundKeluarga);
-
-            $keluarga->update([
-                'total_refund'         => $totalRefundKeluarga,
-                'sisa_kelebihan_bayar' => $sisaKelebihanKeluarga,
+            JamaahUpgradeHotel::create([
+                'id_jamaah'       => null,
+                'id_keluarga'     => $idKeluarga,
+                'id_hotel'        => $idHotel,
+                'id_kamar'        => $item['id_kamar'] ?? null,
+                'tipe_kamar'      => $item['tipe_kamar'] ?? null,
+                'harga_per_pax'   => $hargaPerPax,
+                'jumlah_pax'      => $jumlahPax,
+                'total_harga'     => $hargaPerPax * $jumlahPax,
+                'jumlah_kamar'    => $jumlahPax,
+                'durasi_menginap' => 1,
+                'harga_per_malam' => 0,
+                'catatan'         => $item['catatan'] ?? null,
             ]);
+        }
+    }
 
-            return $keluarga->fresh();
-        });
+    private function saveUpgradeHotelsJamaah($idJamaah, array $upgradeHotels): void
+    {
+        JamaahUpgradeHotel::where('id_jamaah', $idJamaah)->delete();
+
+        foreach ($upgradeHotels as $item) {
+            $idHotel = $item['id_hotel'] ?? null;
+            if (!$idHotel) continue;
+
+            $hargaPerPax = (int) ($item['harga_per_pax'] ?? 0);
+            $jumlahPax   = (int) ($item['jumlah_pax'] ?? 1);
+
+            JamaahUpgradeHotel::create([
+                'id_jamaah'       => $idJamaah,
+                'id_keluarga'     => null,
+                'id_hotel'        => $idHotel,
+                'id_kamar'        => $item['id_kamar'] ?? null,
+                'tipe_kamar'      => $item['tipe_kamar'] ?? null,
+                'harga_per_pax'   => $hargaPerPax,
+                'jumlah_pax'      => $jumlahPax,
+                'total_harga'     => $hargaPerPax * $jumlahPax,
+                'jumlah_kamar'    => $jumlahPax,
+                'durasi_menginap' => 1,
+                'harga_per_malam' => 0,
+                'catatan'         => $item['catatan'] ?? null,
+            ]);
+        }
+    }
+
+    private function generateKodeKeluarga(): string
+    {
+        $prefix = 'KLG-' . date('Ym') . '-';
+        $last = Keluarga::where('kode_keluarga', 'like', $prefix . '%')
+            ->orderBy('kode_keluarga', 'desc')
+            ->first();
+
+        $number = 1;
+        if ($last) {
+            $parts = explode('-', $last->kode_keluarga);
+            $number = ((int) end($parts)) + 1;
+        }
+
+        return $prefix . str_pad($number, 4, '0', STR_PAD_LEFT);
+    }
+
+    // ==========================================
+    // FLOW: Produk -> Bulan -> Periode Harga -> Kota -> Harga
+    // ==========================================
+
+    public function flowGetBulan(string $namaProduk): array
+    {
+        $produk = ProdukPaket::where('nama_produk', $namaProduk)->firstOrFail();
+
+        $bulanNama = [
+            1=>'Januari',2=>'Februari',3=>'Maret',4=>'April',5=>'Mei',6=>'Juni',
+            7=>'Juli',8=>'Agustus',9=>'September',10=>'Oktober',11=>'November',12=>'Desember',
+        ];
+
+        return ProdukKeberangkatan::query()
+            ->where('produk_paket_id', $produk->id_produk)
+            ->where('is_active', true)
+            ->orderBy('tahun')->orderBy('bulan')
+            ->get()
+            ->map(fn ($k) => [
+                'id'    => (int) $k->id,
+                'bulan' => (int) $k->bulan,
+                'tahun' => (int) $k->tahun,
+                'label' => $bulanNama[(int)$k->bulan] . ' ' . $k->tahun,
+            ])->toArray();
+    }
+
+    public function flowGetPeriodeHarga(int $keberangkatanId): array
+    {
+        $bulanNama = [
+            1=>'Januari',2=>'Februari',3=>'Maret',4=>'April',5=>'Mei',6=>'Juni',
+            7=>'Juli',8=>'Agustus',9=>'September',10=>'Oktober',11=>'November',12=>'Desember',
+        ];
+
+        return ProdukHargaBulanan::query()
+            ->where('keberangkatan_id', $keberangkatanId)
+            ->where('is_active', true)
+            ->select('bulan', 'tahun')
+            ->distinct()
+            ->orderBy('tahun')->orderBy('bulan')
+            ->get()
+            ->map(fn ($r) => [
+                'bulan' => (int) $r->bulan,
+                'tahun' => (int) $r->tahun,
+                'label' => $bulanNama[(int)$r->bulan] . ' ' . $r->tahun,
+            ])->toArray();
+    }
+
+    public function flowGetKota(int $keberangkatanId, ?int $bulanHarga = null, ?int $tahunHarga = null): array
+    {
+        $query = ProdukHargaBulanan::query()
+            ->where('keberangkatan_id', $keberangkatanId)
+            ->where('is_active', true);
+
+        if ($bulanHarga && $tahunHarga) {
+            $query->where('bulan', $bulanHarga)->where('tahun', $tahunHarga);
+        }
+
+        $kotaIds = $query->pluck('kota_asal_id')->unique()->values()->toArray();
+
+        if (empty($kotaIds)) {
+            return [];
+        }
+
+        return KotaAsal::query()
+            ->whereIn('id_kota', $kotaIds)
+            ->orderBy('nama_kota')
+            ->get(['id_kota', 'nama_kota', 'pulau', 'bandara_terdekat', 'provinsi'])
+            ->map(fn ($k) => [
+                'id_kota'   => (int) $k->id_kota,
+                'nama_kota' => $k->nama_kota,
+                'pulau'     => $k->pulau,
+                'bandara'   => $k->bandara_terdekat,
+                'provinsi'  => $k->provinsi,
+            ])->toArray();
+    }
+
+    public function flowGetHarga(int $keberangkatanId, int $kotaAsalId, ?int $bulanHarga = null, ?int $tahunHarga = null): array
+    {
+        $keberangkatan = ProdukKeberangkatan::find($keberangkatanId);
+        if (!$keberangkatan) {
+            return ['success' => false, 'error' => 'Keberangkatan tidak ditemukan.'];
+        }
+
+        $kota = KotaAsal::find($kotaAsalId);
+        if (!$kota) {
+            return ['success' => false, 'error' => 'Kota asal tidak ditemukan.'];
+        }
+
+        $query = ProdukHargaBulanan::query()
+            ->where('keberangkatan_id', $keberangkatanId)
+            ->where('kota_asal_id', $kotaAsalId)
+            ->where('is_active', true);
+
+        if ($bulanHarga && $tahunHarga) {
+            $query->where('bulan', $bulanHarga)->where('tahun', $tahunHarga);
+        }
+
+        $harga = $query->first();
+        $sumber = 'pas_periode';
+
+        if (!$harga) {
+            $harga = ProdukHargaBulanan::query()
+                ->where('keberangkatan_id', $keberangkatanId)
+                ->where('kota_asal_id', $kotaAsalId)
+                ->where('is_active', true)
+                ->orderBy('tahun')->orderBy('bulan')
+                ->first();
+            $sumber = 'fallback';
+        }
+
+        if (!$harga) {
+            return ['success' => false, 'error' => 'Tidak ada harga untuk kombinasi ini.'];
+        }
+
+        $terpakai = DB::table('jamaah_keberangkatans')
+            ->where('id_produk_harga_bulanan', $harga->id)
+            ->count();
+        $sisaKuota = (int)$harga->kuota > 0 ? max(0, (int)$harga->kuota - $terpakai) : -1;
+
+        $produk = ProdukPaket::find($keberangkatan->produk_paket_id);
+
+        return [
+            'success' => true,
+            'sumber_harga' => $sumber,
+            'produk' => $produk ? [
+                'id_produk'   => (int) $produk->id_produk,
+                'nama_produk' => $produk->nama_produk,
+                'durasi_hari' => (int) ($produk->durasi_hari ?? 0),
+            ] : null,
+            'keberangkatan' => [
+                'id'    => (int) $keberangkatan->id,
+                'bulan' => (int) $keberangkatan->bulan,
+                'tahun' => (int) $keberangkatan->tahun,
+            ],
+            'kota_asal' => [
+                'id_kota'   => (int) $kota->id_kota,
+                'nama_kota' => $kota->nama_kota,
+                'pulau'     => $kota->pulau,
+                'bandara'   => $kota->bandara_terdekat,
+                'provinsi'  => $kota->provinsi,
+            ],
+            'harga_bulanan' => [
+                'id'              => (int) $harga->id,
+                'bulan'           => (int) $harga->bulan,
+                'tahun'           => (int) $harga->tahun,
+                'harga'           => (int) $harga->harga,
+                'harga_formatted' => 'Rp ' . number_format((int)$harga->harga, 0, ',', '.'),
+                'kuota'           => (int) $harga->kuota,
+                'terpakai'        => $terpakai,
+                'sisa_kuota'      => $sisaKuota,
+                'is_full'         => (int)$harga->kuota > 0 && $terpakai >= (int)$harga->kuota,
+                'is_unlimited'    => (int)$harga->kuota <= 0,
+                'flyer'           => $harga->flyer ? asset('storage/' . $harga->flyer) : null,
+            ],
+        ];
     }
 }

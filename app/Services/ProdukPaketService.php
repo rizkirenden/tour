@@ -2,10 +2,11 @@
 
 namespace App\Services;
 
-use App\Models\ProdukPaket;
 use App\Models\PaketTour;
 use App\Models\ProdukHargaBulanan;
 use App\Models\ProdukKeberangkatan;
+use App\Models\ProdukPaket;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -49,70 +50,24 @@ class ProdukPaketService
             'paketTour',
             'paketTour.hotels',
             'hargaBulanan',
-            'keberangkatan',
+            'keberangkatan' => fn($q) => $q->orderBy('tahun')->orderBy('bulan'),
+            'keberangkatan.hargas' => fn($q) => $q->orderBy('tahun')->orderBy('bulan')->orderBy('kota_asal_id'),
+            'keberangkatan.hargas.kotaAsal',
         ])->findOrFail($id);
     }
 
     public function create(array $data)
     {
         return DB::transaction(function () use ($data) {
-            $data['include_tur'] = $data['include_tur'] ?? false;
-            $data['is_active']   = $data['is_active'] ?? true;
-
-            if (!$data['include_tur']) {
-                $data['paket_tour_id'] = null;
-            }
-
-            $data['durasi_tour'] = 0;
-            if ($data['include_tur'] && !empty($data['paket_tour_id'])) {
-                $paketTour = PaketTour::find($data['paket_tour_id']);
-                if ($paketTour) {
-                    $data['durasi_tour'] = (int) ($paketTour->durasi_hari ?? 0);
-                }
-            }
-
-            $totalDurasi = 0;
-            $totalDurasi += (int) ($data['durasi_perjalanan'] ?? 0);
-            $totalDurasi += (int) ($data['durasi_mekkah'] ?? 0);
-            $totalDurasi += (int) ($data['durasi_madinah'] ?? 0);
-            $totalDurasi += (int) ($data['durasi_tour'] ?? 0);
-            $data['durasi_hari'] = $totalDurasi;
-
-            $data['total_harga'] = 0;
-
             $keberangkatanData = $data['keberangkatan'] ?? [];
             unset($data['keberangkatan']);
 
+            $data = $this->prepareProdukData($data);
+            $data['total_harga'] = 0;
+
             $produk = ProdukPaket::create($data);
 
-            // ============ Harga Bulanan ============
-            if (!empty($data['harga_bulanan'])) {
-                foreach ($data['harga_bulanan'] as $hargaData) {
-                    if (!empty($hargaData['bulan']) && !empty($hargaData['tahun']) && isset($hargaData['harga'])) {
-                        ProdukHargaBulanan::create([
-                            'produk_paket_id' => $produk->id_produk,
-                            'bulan'           => $hargaData['bulan'],
-                            'tahun'           => $hargaData['tahun'],
-                            'harga'           => (int) $hargaData['harga'],
-                            'kuota'           => (int) ($hargaData['kuota'] ?? 0),   // <-- KUOTA
-                            'flyer'           => $hargaData['flyer'] ?? null,
-                            'is_active'       => $hargaData['is_active'] ?? true,
-                        ]);
-                    }
-                }
-            }
-
-            // ============ Keberangkatan ============
-            foreach ($keberangkatanData as $k) {
-                if (!empty($k['bulan']) && !empty($k['tahun'])) {
-                    ProdukKeberangkatan::create([
-                        'produk_paket_id' => $produk->id_produk,
-                        'bulan'           => $k['bulan'],
-                        'tahun'           => $k['tahun'],
-                        'is_active'       => $k['is_active'] ?? true,
-                    ]);
-                }
-            }
+            $this->syncKeberangkatan($produk, $keberangkatanData);
 
             return $produk->fresh();
         });
@@ -123,119 +78,14 @@ class ProdukPaketService
         return DB::transaction(function () use ($id, $data) {
             $produk = $this->getById($id);
 
-            $data['include_tur'] = $data['include_tur'] ?? false;
-            $data['is_active']   = $data['is_active'] ?? true;
-
-            if (!$data['include_tur']) {
-                $data['paket_tour_id'] = null;
-            }
-
-            $data['durasi_tour'] = 0;
-            if ($data['include_tur'] && !empty($data['paket_tour_id'])) {
-                $paketTour = PaketTour::find($data['paket_tour_id']);
-                if ($paketTour) {
-                    $data['durasi_tour'] = (int) ($paketTour->durasi_hari ?? 0);
-                }
-            }
-
-            $totalDurasi = 0;
-            $totalDurasi += (int) ($data['durasi_perjalanan'] ?? 0);
-            $totalDurasi += (int) ($data['durasi_mekkah'] ?? 0);
-            $totalDurasi += (int) ($data['durasi_madinah'] ?? 0);
-            $totalDurasi += (int) ($data['durasi_tour'] ?? 0);
-            $data['durasi_hari'] = $totalDurasi;
-
             $keberangkatanData = $data['keberangkatan'] ?? [];
             unset($data['keberangkatan']);
 
+            $data = $this->prepareProdukData($data);
+
             $produk->update($data);
 
-            // ============ Harga bulanan ============
-            if (isset($data['harga_bulanan'])) {
-                $idsToKeep = [];
-                foreach ($data['harga_bulanan'] as $hargaData) {
-                    if (!empty($hargaData['id'])) {
-                        $idsToKeep[] = $hargaData['id'];
-                    }
-                }
-
-                if (!empty($idsToKeep)) {
-                    $toDelete = $produk->hargaBulanan()->whereNotIn('id', $idsToKeep)->get();
-                    foreach ($toDelete as $harga) {
-                        if ($harga->flyer && Storage::disk('public')->exists($harga->flyer)) {
-                            Storage::disk('public')->delete($harga->flyer);
-                        }
-                    }
-                    $produk->hargaBulanan()->whereNotIn('id', $idsToKeep)->delete();
-                } else {
-                    foreach ($produk->hargaBulanan as $harga) {
-                        if ($harga->flyer && Storage::disk('public')->exists($harga->flyer)) {
-                            Storage::disk('public')->delete($harga->flyer);
-                        }
-                    }
-                    $produk->hargaBulanan()->delete();
-                }
-
-                foreach ($data['harga_bulanan'] as $hargaData) {
-                    if (!empty($hargaData['bulan']) && !empty($hargaData['tahun']) && isset($hargaData['harga'])) {
-                        if (!empty($hargaData['id'])) {
-                            ProdukHargaBulanan::where('id', $hargaData['id'])->update([
-                                'bulan'     => $hargaData['bulan'],
-                                'tahun'     => $hargaData['tahun'],
-                                'harga'     => (int) $hargaData['harga'],
-                                'kuota'     => (int) ($hargaData['kuota'] ?? 0),   // <-- KUOTA
-                                'flyer'     => $hargaData['flyer'] ?? null,
-                                'is_active' => $hargaData['is_active'] ?? true,
-                            ]);
-                        } else {
-                            ProdukHargaBulanan::create([
-                                'produk_paket_id' => $produk->id_produk,
-                                'bulan'           => $hargaData['bulan'],
-                                'tahun'           => $hargaData['tahun'],
-                                'harga'           => (int) $hargaData['harga'],
-                                'kuota'           => (int) ($hargaData['kuota'] ?? 0),   // <-- KUOTA
-                                'flyer'           => $hargaData['flyer'] ?? null,
-                                'is_active'       => $hargaData['is_active'] ?? true,
-                            ]);
-                        }
-                    }
-                }
-            }
-
-            // ============ Keberangkatan ============
-            if (isset($data['keberangkatan'])) {
-                $keepIds = [];
-                foreach ($keberangkatanData as $k) {
-                    if (!empty($k['id'])) {
-                        $keepIds[] = $k['id'];
-                    }
-                }
-
-                if (!empty($keepIds)) {
-                    $produk->keberangkatan()->whereNotIn('id', $keepIds)->delete();
-                } else {
-                    $produk->keberangkatan()->delete();
-                }
-
-                foreach ($keberangkatanData as $k) {
-                    if (!empty($k['bulan']) && !empty($k['tahun'])) {
-                        if (!empty($k['id'])) {
-                            ProdukKeberangkatan::where('id', $k['id'])->update([
-                                'bulan'     => $k['bulan'],
-                                'tahun'     => $k['tahun'],
-                                'is_active' => $k['is_active'] ?? true,
-                            ]);
-                        } else {
-                            ProdukKeberangkatan::create([
-                                'produk_paket_id' => $produk->id_produk,
-                                'bulan'           => $k['bulan'],
-                                'tahun'           => $k['tahun'],
-                                'is_active'       => $k['is_active'] ?? true,
-                            ]);
-                        }
-                    }
-                }
-            }
+            $this->syncKeberangkatan($produk, $keberangkatanData);
 
             return $produk->fresh();
         });
@@ -248,9 +98,7 @@ class ProdukPaketService
             $nama = $produk->nama_produk;
 
             foreach ($produk->hargaBulanan as $harga) {
-                if ($harga->flyer && Storage::disk('public')->exists($harga->flyer)) {
-                    Storage::disk('public')->delete($harga->flyer);
-                }
+                $this->deleteFlyer($harga->flyer);
             }
 
             $produk->hargaBulanan()->delete();
@@ -271,7 +119,7 @@ class ProdukPaketService
             return [
                 'nama'      => $produk->nama_produk,
                 'status'    => $produk->is_active ? 'diaktifkan' : 'dinonaktifkan',
-                'is_active' => $produk->is_active
+                'is_active' => $produk->is_active,
             ];
         });
     }
@@ -290,5 +138,151 @@ class ProdukPaketService
             'deskripsi'         => $paketTour->deskripsi,
             'total_harga_hotel' => $paketTour->total_harga_hotel_formatted ?? 'Rp 0',
         ];
+    }
+
+    public function storeFlyer(UploadedFile $file): string
+    {
+        return $file->storeAs(
+            'produk-flyers',
+            uniqid() . '_' . $file->getClientOriginalName(),
+            'public'
+        );
+    }
+
+    public function deleteFlyer(?string $path): void
+    {
+        if ($path && Storage::disk('public')->exists($path)) {
+            Storage::disk('public')->delete($path);
+        }
+    }
+
+    protected function prepareProdukData(array $data): array
+    {
+        $data['include_tur'] = $data['include_tur'] ?? false;
+        $data['is_active']   = $data['is_active'] ?? true;
+
+        if (!$data['include_tur']) {
+            $data['paket_tour_id'] = null;
+        }
+
+        $data['durasi_tour'] = 0;
+        if ($data['include_tur'] && !empty($data['paket_tour_id'])) {
+            $paketTour = PaketTour::find($data['paket_tour_id']);
+            if ($paketTour) {
+                $data['durasi_tour'] = (int) ($paketTour->durasi_hari ?? 0);
+            }
+        }
+
+        $data['durasi_hari'] = (int) ($data['durasi_perjalanan'] ?? 0)
+            + (int) ($data['durasi_mekkah'] ?? 0)
+            + (int) ($data['durasi_madinah'] ?? 0)
+            + (int) ($data['durasi_tour'] ?? 0);
+
+        return $data;
+    }
+
+    /**
+     * Sinkronkan keberangkatan + periodes[].kotas[] -> harga flat.
+     *
+     * Struktur input:
+     *   keberangkatan[i][bulan], [tahun], [is_active]
+     *   keberangkatan[i][periodes][p][bulan], [tahun]
+     *   keberangkatan[i][periodes][p][kotas][k][id], [kota_asal_id], [harga], [kuota], [flyer], [is_active]
+     */
+    protected function syncKeberangkatan(ProdukPaket $produk, array $items): void
+    {
+        $existing = $produk->keberangkatan()->with('hargas')->get()->keyBy('id');
+        $keepIds  = [];
+
+        foreach ($items as $item) {
+            $attrs = [
+                'bulan'     => (int) $item['bulan'],
+                'tahun'     => (int) $item['tahun'],
+                'is_active' => !empty($item['is_active']),
+            ];
+
+            $keb = !empty($item['id']) ? $existing->get((int) $item['id']) : null;
+
+            if ($keb) {
+                $keb->update($attrs);
+            } else {
+                $keb = ProdukKeberangkatan::create($attrs + ['produk_paket_id' => $produk->id_produk]);
+                $keb->setRelation('hargas', collect());
+            }
+
+            $keepIds[] = $keb->id;
+
+            // Flatten periodes[].kotas[] jadi baris harga
+            $flatRows = [];
+            foreach (($item['periodes'] ?? []) as $periode) {
+                foreach (($periode['kotas'] ?? []) as $kota) {
+                    $flatRows[] = [
+                        'id'           => $kota['id'] ?? null,
+                        'bulan'        => $periode['bulan'],
+                        'tahun'        => $periode['tahun'],
+                        'kota_asal_id' => $kota['kota_asal_id'],
+                        'harga'        => $kota['harga'],
+                        'kuota'        => $kota['kuota'] ?? 0,
+                        'is_active'    => $kota['is_active'] ?? false,
+                        'flyer'        => $kota['flyer'] ?? null,
+                    ];
+                }
+            }
+
+            $this->syncHarga($produk, $keb, $flatRows);
+        }
+
+        foreach ($existing as $id => $keb) {
+            if (!in_array($id, $keepIds)) {
+                foreach ($keb->hargas as $harga) {
+                    $this->deleteFlyer($harga->flyer);
+                }
+                $keb->hargas()->delete();
+                $keb->delete();
+            }
+        }
+    }
+
+    protected function syncHarga(ProdukPaket $produk, ProdukKeberangkatan $keb, array $rows): void
+    {
+        $existing = $keb->hargas->keyBy('id');
+        $keepIds  = [];
+
+        foreach ($rows as $row) {
+            $attrs = [
+                'produk_paket_id'  => $produk->id_produk,
+                'keberangkatan_id' => $keb->id,
+                'kota_asal_id'     => (int) $row['kota_asal_id'],
+                'bulan'            => (int) $row['bulan'],
+                'tahun'            => (int) $row['tahun'],
+                'harga'            => (int) $row['harga'],
+                'kuota'            => (int) ($row['kuota'] ?? 0),
+                'is_active'        => !empty($row['is_active']),
+            ];
+
+            $harga = !empty($row['id']) ? $existing->get((int) $row['id']) : null;
+
+            if (($row['flyer'] ?? null) instanceof UploadedFile) {
+                if ($harga) {
+                    $this->deleteFlyer($harga->flyer);
+                }
+                $attrs['flyer'] = $this->storeFlyer($row['flyer']);
+            }
+
+            if ($harga) {
+                $harga->update($attrs);
+            } else {
+                $harga = ProdukHargaBulanan::create($attrs);
+            }
+
+            $keepIds[] = $harga->id;
+        }
+
+        foreach ($existing as $id => $harga) {
+            if (!in_array($id, $keepIds)) {
+                $this->deleteFlyer($harga->flyer);
+                $harga->delete();
+            }
+        }
     }
 }
