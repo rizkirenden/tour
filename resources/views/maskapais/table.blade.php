@@ -64,7 +64,13 @@
                                 <i class="fas fa-plane text-gray-300 text-3xl"></i>
                             </div>
                             <p class="text-gray-500 font-medium">Belum ada data maskapai</p>
-                            <p class="text-gray-400 text-sm mt-1">Klik tombol "Tambah Maskapai" untuk menambahkan</p>
+                            <p class="text-gray-400 text-sm mt-1">
+                                @if (request('search') || request('tipe_penerbangan'))
+                                    Tidak ada hasil untuk filter yang dipilih
+                                @else
+                                    Klik tombol "Tambah Maskapai" untuk menambahkan
+                                @endif
+                            </p>
                         </div>
                     </td>
                 </tr>

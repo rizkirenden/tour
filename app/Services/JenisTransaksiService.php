@@ -11,9 +11,10 @@ class JenisTransaksiService
     {
         $query = JenisTransaksi::query();
 
+        // Filter search (LIKE multi-kolom)
         if (!empty($filters['search'])) {
             $search = $filters['search'];
-            $query->where(function($q) use ($search) {
+            $query->where(function ($q) use ($search) {
                 $q->where('nama', 'like', "%{$search}%")
                   ->orWhere('keterangan', 'like', "%{$search}%");
             });

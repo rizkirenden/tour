@@ -18,14 +18,19 @@ class KotaAsalController extends Controller
 
     public function index(Request $request)
     {
-        $filters = $request->only(['search']);
+        // 1. Whitelist filter
+        $filters = $request->only(['search', 'pulau']);
         $data = $this->service->getAll($filters);
 
+        // 2. Opsi dropdown pulau (ambil distinct dari DB)
+        $pulauList = $this->service->getPulauList();
+
+        // 3. Handle AJAX (partial table)
         if ($request->ajax()) {
-            return view('kota-asals.table', compact('data'));
+            return view('kota-asals.table', compact('data', 'pulauList'));
         }
 
-        return view('kota-asals.index', compact('data'));
+        return view('kota-asals.index', compact('data', 'pulauList'));
     }
 
     public function create()

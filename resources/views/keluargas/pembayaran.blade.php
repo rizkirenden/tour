@@ -151,10 +151,29 @@
                                         <strong
                                             class="text-amber-800">{{ $keluarga->sisa_kelebihan_bayar_formatted }}</strong>
                                     </p>
-                                    <p class="text-[10px] text-amber-600 mt-1">
-                                        <i class="fas fa-users mr-1"></i>
-                                        Refund akan didistribusikan ke jamaah secara proporsional.
-                                    </p>
+                                </div>
+
+                                {{-- ✅ BARU: Pilih Jamaah Penerima Refund --}}
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1.5">
+                                        Jamaah Penerima Refund <span class="text-red-500">*</span>
+                                    </label>
+                                    <select name="id_jamaah" required
+                                        class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm">
+                                        <option value="">-- Pilih Jamaah --</option>
+                                        @foreach ($keluarga->jamaahs as $j)
+                                            <option value="{{ $j->id_jamaah }}"
+                                                {{ old('id_jamaah') == $j->id_jamaah ? 'selected' : '' }}>
+                                                {{ $j->nama_lengkap }}
+                                                @if ($j->is_kepala_keluarga)
+                                                    (Kepala Keluarga)
+                                                @endif
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                    @error('id_jamaah')
+                                        <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                                    @enderror
                                 </div>
 
                                 <div>
@@ -165,20 +184,28 @@
                                         class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm">
                                         <option value="">-- Pilih Metode --</option>
                                         @foreach ($metodePembayarans as $m)
-                                            <option value="{{ $m->id_metode }}">
+                                            <option value="{{ $m->id_metode }}"
+                                                {{ old('id_metode_pembayaran') == $m->id_metode ? 'selected' : '' }}>
                                                 {{ $m->kode_bank ?? ($m->e_wallet_type ?? $m->jenis_pembayaran) }}
                                                 - {{ $m->nama_bank ?? $m->jenis_pembayaran }}
                                             </option>
                                         @endforeach
                                     </select>
+                                    @error('id_metode_pembayaran')
+                                        <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                                    @enderror
                                 </div>
 
                                 <div>
                                     <label class="block text-sm font-medium text-gray-700 mb-1.5">
                                         Tanggal Refund <span class="text-red-500">*</span>
                                     </label>
-                                    <input type="date" name="tanggal_transaksi" value="{{ date('Y-m-d') }}" required
+                                    <input type="date" name="tanggal_transaksi"
+                                        value="{{ old('tanggal_transaksi', date('Y-m-d')) }}" required
                                         class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm">
+                                    @error('tanggal_transaksi')
+                                        <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                                    @enderror
                                 </div>
 
                                 <div>
@@ -189,13 +216,16 @@
                                         <span
                                             class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">Rp</span>
                                         <input type="text" name="jumlah_refund" id="jumlah_refund_keluarga"
-                                            value="{{ number_format($keluarga->sisa_kelebihan_bayar, 0, ',', '.') }}"
+                                            value="{{ old('jumlah_refund', number_format($keluarga->sisa_kelebihan_bayar, 0, ',', '.')) }}"
                                             required oninput="formatRupiahRefundKeluarga(this)"
                                             class="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-lg">
                                     </div>
                                     <p class="text-xs text-gray-400 mt-1">
                                         Maksimal: {{ $keluarga->sisa_kelebihan_bayar_formatted }}
                                     </p>
+                                    @error('jumlah_refund')
+                                        <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                                    @enderror
                                 </div>
 
                                 <div>
@@ -204,13 +234,16 @@
                                     </label>
                                     <input type="file" name="bukti_pembayaran" accept=".pdf,.jpg,.jpeg,.png"
                                         class="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-medium file:bg-amber-50 file:text-amber-700 hover:file:bg-amber-100">
+                                    @error('bukti_pembayaran')
+                                        <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                                    @enderror
                                 </div>
 
                                 <div>
                                     <label class="block text-sm font-medium text-gray-700 mb-1.5">Keterangan</label>
                                     <textarea name="keterangan" rows="2"
                                         class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm"
-                                        placeholder="Contoh: Pengembalian kelebihan bayar keluarga"></textarea>
+                                        placeholder="Contoh: Pengembalian kelebihan bayar keluarga">{{ old('keterangan') }}</textarea>
                                 </div>
 
                                 <div class="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
@@ -517,7 +550,7 @@
                 @endif
 
                 <!-- Form Pembayaran -->
-                <form action="{{ route('transaksional.keluarga.bayar', $keluarga->id_keluarga) }}" method="POST"
+                <form action="{{ route('transaksional.keluarga.bayar.store', $keluarga->id_keluarga) }}" method="POST"
                     enctype="multipart/form-data" id="formPembayaranKeluarga">
                     @csrf
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">

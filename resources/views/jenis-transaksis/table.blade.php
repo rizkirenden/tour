@@ -51,7 +51,13 @@
                                 <i class="fas fa-exchange-alt text-gray-300 text-3xl"></i>
                             </div>
                             <p class="text-gray-500 font-medium">Belum ada data jenis transaksi</p>
-                            <p class="text-gray-400 text-sm mt-1">Klik tombol "Tambah Jenis" untuk menambahkan</p>
+                            <p class="text-gray-400 text-sm mt-1">
+                                @if (request('search'))
+                                    Tidak ada hasil untuk pencarian "{{ request('search') }}"
+                                @else
+                                    Klik tombol "Tambah Jenis" untuk menambahkan
+                                @endif
+                            </p>
                         </div>
                     </td>
                 </tr>

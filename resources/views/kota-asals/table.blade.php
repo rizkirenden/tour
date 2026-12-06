@@ -64,7 +64,13 @@
                                 <i class="fas fa-city text-gray-300 text-3xl"></i>
                             </div>
                             <p class="text-gray-500 font-medium">Belum ada data kota asal</p>
-                            <p class="text-gray-400 text-sm mt-1">Klik tombol "Tambah Kota" untuk menambahkan</p>
+                            <p class="text-gray-400 text-sm mt-1">
+                                @if (request('search') || request('pulau'))
+                                    Tidak ada hasil untuk filter yang dipilih
+                                @else
+                                    Klik tombol "Tambah Kota" untuk menambahkan
+                                @endif
+                            </p>
                         </div>
                     </td>
                 </tr>

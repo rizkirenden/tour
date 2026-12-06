@@ -11,9 +11,15 @@ class PerlengkapanService
     {
         $query = Perlengkapan::query();
 
+        // Filter kategori (exact match)
+        if (!empty($filters['kategori'])) {
+            $query->where('kategori', $filters['kategori']);
+        }
+
+        // Filter search (LIKE multi-kolom)
         if (!empty($filters['search'])) {
             $search = $filters['search'];
-            $query->where(function($q) use ($search) {
+            $query->where(function ($q) use ($search) {
                 $q->where('nama_perlengkapan', 'like', "%{$search}%")
                   ->orWhere('kategori', 'like', "%{$search}%")
                   ->orWhere('deskripsi', 'like', "%{$search}%");

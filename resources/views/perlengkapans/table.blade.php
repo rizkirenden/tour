@@ -65,7 +65,12 @@
                                 <i class="fas fa-box-open text-gray-300 text-3xl"></i>
                             </div>
                             <p class="text-gray-500 font-medium">Belum ada data perlengkapan</p>
-                            <p class="text-gray-400 text-sm mt-1">Klik tombol "Tambah Perlengkapan" untuk menambahkan
+                            <p class="text-gray-400 text-sm mt-1">
+                                @if (request('search') || request('kategori'))
+                                    Tidak ada hasil untuk filter yang dipilih
+                                @else
+                                    Klik tombol "Tambah Perlengkapan" untuk menambahkan
+                                @endif
                             </p>
                         </div>
                     </td>

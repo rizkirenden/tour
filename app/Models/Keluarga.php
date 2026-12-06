@@ -144,6 +144,12 @@ class Keluarga extends Model
         return '<span class="px-2 py-1 rounded-full text-xs font-medium ' . $color . '">' . $this->status_pembayaran . '</span>';
     }
 
+    // ✅ BARU: alias tagihan (dipakai KeluargaController@bayar)
+    public function getTotalTagihanAttribute()
+    {
+        return (int) ($this->attributes['total_tagihan'] ?? $this->total_tagihan_setelah_diskon ?? 0);
+    }
+
     public function getTotalTagihanSetelahDiskonFormattedAttribute()
     {
         return 'Rp ' . number_format($this->total_tagihan_setelah_diskon, 0, ',', '.');
@@ -156,7 +162,7 @@ class Keluarga extends Model
 
     public function getSisaTagihanAttribute($value)
     {
-        // ✅ Paksa non-negatif untuk data lama
+        // Paksa non-negatif untuk data lama
         return max(0, (int) $value);
     }
 
@@ -166,7 +172,7 @@ class Keluarga extends Model
     }
 
     // ==========================================
-    // ✅ ACCESSORS - REFUND / KELEBIHAN BAYAR
+    // ACCESSORS - REFUND / KELEBIHAN BAYAR
     // ==========================================
 
     public function getKelebihanBayarAttribute()

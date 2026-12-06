@@ -22,10 +22,14 @@ class PerlengkapanJamaah extends Model
     ];
 
     protected $casts = [
-        'jumlah' => 'integer',
+        'jumlah'       => 'integer',
         'harga_satuan' => 'integer',
-        'total_harga' => 'integer',
+        'total_harga'  => 'integer',
     ];
+
+    // ==========================================
+    // RELASI
+    // ==========================================
 
     public function jamaah()
     {
@@ -36,6 +40,10 @@ class PerlengkapanJamaah extends Model
     {
         return $this->belongsTo(DeparturePerlengkapan::class, 'id_departure_perlengkapan', 'id');
     }
+
+    // ==========================================
+    // ACCESSOR
+    // ==========================================
 
     public function getStatusTerimaLabelAttribute()
     {
@@ -52,11 +60,11 @@ class PerlengkapanJamaah extends Model
 
     public function getTotalHargaFormattedAttribute()
     {
-        return 'Rp ' . number_format($this->total_harga, 0, ',', '.');
+        return 'Rp ' . number_format((int) $this->total_harga, 0, ',', '.');
     }
 
     public function getHargaSatuanFormattedAttribute()
     {
-        return 'Rp ' . number_format($this->harga_satuan, 0, ',', '.');
+        return 'Rp ' . number_format((int) $this->harga_satuan, 0, ',', '.');
     }
 }

@@ -12,13 +12,40 @@ class HotelService
     {
         $query = Hotel::query();
 
+        // Filter kategori lokasi (Mekah / Madinah / Transit)
+        if (!empty($filters['kategori_lokasi'])) {
+            $kategori = strtolower($filters['kategori_lokasi']);
+
+            $query->where(function ($q) use ($kategori) {
+                switch ($kategori) {
+                    case 'mekah':
+                        $q->where('kota', 'like', '%mekah%')
+                          ->orWhere('kota', 'like', '%makkah%');
+                        break;
+                    case 'madinah':
+                        $q->where('kota', 'like', '%madinah%')
+                          ->orWhere('kota', 'like', '%medina%');
+                        break;
+                    case 'transit':
+                        // Transit = bukan Mekah & bukan Madinah
+                        $q->where('kota', 'not like', '%mekah%')
+                          ->where('kota', 'not like', '%makkah%')
+                          ->where('kota', 'not like', '%madinah%')
+                          ->where('kota', 'not like', '%medina%');
+                        break;
+                }
+            });
+        }
+
+        // Filter search (LIKE multi-kolom)
         if (!empty($filters['search'])) {
             $search = $filters['search'];
-            $query->where(function($q) use ($search) {
+            $query->where(function ($q) use ($search) {
                 $q->where('nama_hotel', 'like', "%{$search}%")
                   ->orWhere('kota', 'like', "%{$search}%")
                   ->orWhere('negara', 'like', "%{$search}%")
-                  ->orWhere('tipe_hotel', 'like', "%{$search}%");
+                  ->orWhere('tipe_hotel', 'like', "%{$search}%")
+                  ->orWhere('lokasi', 'like', "%{$search}%");
             });
         }
 

@@ -12,9 +12,18 @@ class MaskapaiService
     {
         $query = Maskapai::with('tipePenerbangan');
 
+        // Filter tipe penerbangan (via relasi whereHas)
+        if (!empty($filters['tipe_penerbangan'])) {
+            $tipe = $filters['tipe_penerbangan'];
+            $query->whereHas('tipePenerbangan', function ($q) use ($tipe) {
+                $q->where('tipe_penerbangan', $tipe);
+            });
+        }
+
+        // Filter search (LIKE)
         if (!empty($filters['search'])) {
             $search = $filters['search'];
-            $query->where(function($q) use ($search) {
+            $query->where(function ($q) use ($search) {
                 $q->where('nama_maskapai', 'like', "%{$search}%");
             });
         }
@@ -30,14 +39,11 @@ class MaskapaiService
     public function create(array $data)
     {
         return DB::transaction(function () use ($data) {
-            // Ambil tipe penerbangan
             $tipeList = $data['tipe_penerbangan'] ?? [];
             unset($data['tipe_penerbangan']);
 
-            // Buat maskapai
             $maskapai = Maskapai::create($data);
 
-            // Tambah tipe penerbangan
             if (!empty($tipeList)) {
                 foreach ($tipeList as $tipe) {
                     MaskapaiTipePenerbangan::create([
@@ -56,17 +62,13 @@ class MaskapaiService
         return DB::transaction(function () use ($id, $data) {
             $maskapai = $this->getById($id);
 
-            // Ambil tipe penerbangan
             $tipeList = $data['tipe_penerbangan'] ?? [];
             unset($data['tipe_penerbangan']);
 
-            // Update maskapai
             $maskapai->update($data);
 
-            // Hapus tipe lama
             MaskapaiTipePenerbangan::where('id_maskapai', $id)->delete();
 
-            // Tambah tipe baru
             if (!empty($tipeList)) {
                 foreach ($tipeList as $tipe) {
                     MaskapaiTipePenerbangan::create([
@@ -86,10 +88,7 @@ class MaskapaiService
             $maskapai = $this->getById($id);
             $nama = $maskapai->nama_maskapai;
 
-            // Hapus tipe penerbangan
             MaskapaiTipePenerbangan::where('id_maskapai', $id)->delete();
-
-            // Hapus maskapai
             $maskapai->delete();
 
             return $nama;

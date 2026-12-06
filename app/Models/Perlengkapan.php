@@ -9,7 +9,12 @@ class Perlengkapan extends Model
 {
     use HasFactory;
 
+    /**
+     * ✅ FIX FINAL: nama tabel sebenarnya adalah 'perlengkapans' (PAKAI 's'),
+     * sesuai migration create_perlengkapans_table.
+     */
     protected $table = 'perlengkapans';
+
     protected $primaryKey = 'id_perlengkapan';
 
     protected $fillable = [
@@ -17,14 +22,17 @@ class Perlengkapan extends Model
         'deskripsi',
         'harga_satuan',
         'satuan',
-        'kategori'
+        'kategori',
     ];
 
     protected $casts = [
         'harga_satuan' => 'integer',
     ];
 
-    // Relasi many-to-many dengan ProdukPaket
+    // ==========================================
+    // RELASI
+    // ==========================================
+
     public function produkPakets()
     {
         return $this->belongsToMany(ProdukPaket::class, 'paket_produk_perlengkapan', 'id_perlengkapan', 'id_produk')
@@ -32,47 +40,55 @@ class Perlengkapan extends Model
                     ->withTimestamps();
     }
 
-    // Relasi langsung ke pivot
     public function paketProdukPerlengkapans()
     {
         return $this->hasMany(PaketProdukPerlengkapan::class, 'id_perlengkapan', 'id_perlengkapan');
     }
 
-    // Accessor untuk format harga
+    /**
+     * ✅ Relasi ke departure_perlengkapan.
+     * Tabel departure_perlengkapan punya FK 'id_perlengkapan' → refer ke 'perlengkapans.id_perlengkapan'.
+     */
+    public function departurePerlengkapans()
+    {
+        return $this->hasMany(DeparturePerlengkapan::class, 'id_perlengkapan', 'id_perlengkapan');
+    }
+
+    // ==========================================
+    // ACCESSOR
+    // ==========================================
+
     public function getHargaSatuanFormattedAttribute()
     {
         return 'Rp ' . number_format($this->harga_satuan, 0, ',', '.');
     }
 
-    // Accessor untuk badge kategori
     public function getKategoriBadgeAttribute()
     {
         $colors = [
-            'Koper' => 'bg-blue-100 text-blue-700',
-            'Pakaian' => 'bg-green-100 text-green-700',
+            'Koper'     => 'bg-blue-100 text-blue-700',
+            'Pakaian'   => 'bg-green-100 text-green-700',
             'Aksesoris' => 'bg-purple-100 text-purple-700',
-            'Dokumen' => 'bg-yellow-100 text-yellow-700',
-            'Lainnya' => 'bg-gray-100 text-gray-700',
+            'Dokumen'   => 'bg-yellow-100 text-yellow-700',
+            'Lainnya'   => 'bg-gray-100 text-gray-700',
         ];
 
         return $colors[$this->kategori] ?? 'bg-gray-100 text-gray-700';
     }
 
-    // Accessor untuk icon kategori
     public function getKategoriIconAttribute()
     {
         $icons = [
-            'Koper' => 'fa-suitcase',
-            'Pakaian' => 'fa-tshirt',
+            'Koper'     => 'fa-suitcase',
+            'Pakaian'   => 'fa-tshirt',
             'Aksesoris' => 'fa-gem',
-            'Dokumen' => 'fa-file-alt',
-            'Lainnya' => 'fa-box',
+            'Dokumen'   => 'fa-file-alt',
+            'Lainnya'   => 'fa-box',
         ];
 
         return $icons[$this->kategori] ?? 'fa-box';
     }
 
-    // Scope untuk filter
     public function scopeByKategori($query, $kategori)
     {
         return $query->where('kategori', $kategori);

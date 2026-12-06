@@ -81,7 +81,13 @@
                                 <i class="fas fa-hotel text-gray-300 text-3xl"></i>
                             </div>
                             <p class="text-gray-500 font-medium">Belum ada data hotel</p>
-                            <p class="text-gray-400 text-sm mt-1">Klik tombol "Tambah Hotel" untuk menambahkan</p>
+                            <p class="text-gray-400 text-sm mt-1">
+                                @if (request('search') || request('kategori_lokasi'))
+                                    Tidak ada hasil untuk filter yang dipilih
+                                @else
+                                    Klik tombol "Tambah Hotel" untuk menambahkan
+                                @endif
+                            </p>
                         </div>
                     </td>
                 </tr>

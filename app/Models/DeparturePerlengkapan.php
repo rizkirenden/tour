@@ -23,16 +23,24 @@ class DeparturePerlengkapan extends Model
 
     protected $casts = [
         'jumlah_per_jamaah' => 'integer',
-        'harga_satuan' => 'integer',
-        'total_harga' => 'integer',
-        'is_active' => 'boolean',
+        'harga_satuan'      => 'integer',
+        'total_harga'       => 'integer',
+        'is_active'         => 'boolean',
     ];
+
+    // ==========================================
+    // RELASI
+    // ==========================================
 
     public function departure()
     {
         return $this->belongsTo(Departure::class, 'id_departure', 'id_departure');
     }
 
+    /**
+     * ✅ Relasi ke Perlengkapan.
+     * Tabel perlengkapan menggunakan PK 'id_perlengkapan'.
+     */
     public function perlengkapan()
     {
         return $this->belongsTo(Perlengkapan::class, 'id_perlengkapan', 'id_perlengkapan');
@@ -43,14 +51,18 @@ class DeparturePerlengkapan extends Model
         return $this->hasMany(PerlengkapanJamaah::class, 'id_departure_perlengkapan', 'id');
     }
 
+    // ==========================================
+    // ACCESSOR
+    // ==========================================
+
     public function getTotalHargaFormattedAttribute()
     {
-        return 'Rp ' . number_format($this->total_harga, 0, ',', '.');
+        return 'Rp ' . number_format((int) $this->total_harga, 0, ',', '.');
     }
 
     public function getHargaSatuanFormattedAttribute()
     {
-        return 'Rp ' . number_format($this->harga_satuan, 0, ',', '.');
+        return 'Rp ' . number_format((int) $this->harga_satuan, 0, ',', '.');
     }
 
     public function getStatusBadgeAttribute()

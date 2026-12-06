@@ -18,14 +18,19 @@ class MaskapaiController extends Controller
 
     public function index(Request $request)
     {
-        $filters = $request->only(['search']);
+        // 1. Whitelist filter
+        $filters = $request->only(['search', 'tipe_penerbangan']);
         $data = $this->service->getAll($filters);
 
+        // 2. Opsi dropdown tipe penerbangan
+        $tipeOptions = $this->service->getTipeOptions();
+
+        // 3. Handle AJAX (partial table)
         if ($request->ajax()) {
-            return view('maskapais.table', compact('data'));
+            return view('maskapais.table', compact('data', 'tipeOptions'));
         }
 
-        return view('maskapais.index', compact('data'));
+        return view('maskapais.index', compact('data', 'tipeOptions'));
     }
 
     public function create()

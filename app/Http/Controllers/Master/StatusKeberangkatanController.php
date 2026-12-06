@@ -18,9 +18,13 @@ class StatusKeberangkatanController extends Controller
 
     public function index(Request $request)
     {
+        // 1. Whitelist filter
         $filters = $request->only(['search']);
+
+        // 2. Lempar ke service
         $data = $this->service->getAll($filters);
 
+        // 3. Handle AJAX (partial table)
         if ($request->ajax()) {
             return view('status-keberangkatans.table', compact('data'));
         }

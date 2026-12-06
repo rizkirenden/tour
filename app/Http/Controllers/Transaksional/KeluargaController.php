@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Transaksional;
 use App\Http\Controllers\Controller;
 use App\Services\KeluargaService;
 use App\Models\Agent;
+use App\Models\Keluarga;
 use App\Models\MetodePembayaran;
 use App\Models\JenisPembayaran;
 use App\Models\TransaksiPembayaran;
@@ -17,7 +18,6 @@ use App\Models\ProdukPaket;
 use App\Models\ProdukHargaBulanan;
 use App\Models\ProdukKeberangkatan;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -42,34 +42,12 @@ class KeluargaController extends Controller
         return view('keluargas.index', compact('data'));
     }
 
-    public function create()
+    // ==========================================
+    // HELPER FORM (dipakai create & edit)
+    // ==========================================
+    private function rules(bool $isUpdate = false): array
     {
-        $produkPakets   = ProdukPaket::query()
-            ->where('is_active', true)
-            ->orderBy('nama_produk')
-            ->get(['id_produk', 'nama_produk', 'durasi_hari', 'kategori']);
-        $kotaAsals      = KotaAsal::orderBy('nama_kota')->get();
-        $diskons        = Diskon::orderBy('nama_diskon')->get();
-        $hotelOptions   = Hotel::orderBy('kota')->orderBy('nama_hotel')->get();
-        $agents         = Agent::orderBy('name')->get();
-        $hubunganOptions = [
-            'Kepala Keluarga', 'Istri', 'Suami', 'Anak', 'Ayah', 'Ibu',
-            'Kakak', 'Adik', 'Saudara', 'Kakek', 'Nenek', 'Lainnya',
-        ];
-
-        return view('keluargas.create', compact(
-            'produkPakets',
-            'kotaAsals',
-            'diskons',
-            'hotelOptions',
-            'agents',
-            'hubunganOptions'
-        ));
-    }
-
-    public function store(Request $request)
-    {
-        $validated = $request->validate([
+        $rules = [
             'nama_keluarga' => 'required|string|max:100',
             'produk_paket'  => 'required|string|max:100|exists:produk_pakets,nama_produk',
             'id_diskon'     => 'nullable|exists:diskons,id_diskon',
@@ -84,8 +62,6 @@ class KeluargaController extends Controller
             'tahun_harga'             => 'nullable|integer|min:2000|max:' . (date('Y') + 10),
             'id_produk_keberangkatan' => 'nullable|exists:produk_keberangkatans,id',
             'id_produk_harga_bulanan' => 'nullable|exists:produk_harga_bulanan,id',
-            'kota_asal_default'       => 'nullable|string|exists:kota_asals,nama_kota',
-            'harga_default'           => 'nullable|integer|min:0',
 
             'upgrade_hotels' => 'nullable|array',
             'upgrade_hotels.*.id_hotel' => 'required_with:upgrade_hotels|exists:hotels,id_hotel',
@@ -110,7 +86,7 @@ class KeluargaController extends Controller
             'jamaahs.*.kota_kabupaten' => 'nullable|string|max:100',
             'jamaahs.*.kecamatan' => 'nullable|string|max:100',
             'jamaahs.*.kelurahan' => 'nullable|string|max:100',
-            'jamaahs.*.kota_asal' => 'nullable|string|max:50|exists:kota_asals,nama_kota',
+            'jamaahs.*.kota_asal' => 'nullable|integer|exists:kota_asals,id_kota',
             'jamaahs.*.nomor_paspor' => 'nullable|string|max:20',
             'jamaahs.*.paspor_terbit' => 'nullable|date',
             'jamaahs.*.paspor_expired' => 'nullable|date',
@@ -125,21 +101,156 @@ class KeluargaController extends Controller
             'jamaahs.*.file_visa' => 'nullable|file|mimes:jpeg,png,jpg,pdf|max:2048',
             'jamaahs.*.file_paspor' => 'nullable|file|mimes:jpeg,png,jpg,pdf|max:2048',
             'jamaahs.*.upgrade_hotels' => 'nullable|array',
-        ], [
+            'jamaahs.*.upgrade_hotels.*.id_hotel' => 'nullable|exists:hotels,id_hotel',
+            'jamaahs.*.upgrade_hotels.*.id_kamar' => 'nullable|exists:kamars,id_kamar',
+            'jamaahs.*.upgrade_hotels.*.tipe_kamar' => 'nullable|string|max:100',
+            'jamaahs.*.upgrade_hotels.*.jumlah_pax' => 'nullable|integer|min:1',
+            'jamaahs.*.upgrade_hotels.*.harga_per_pax' => 'nullable|integer|min:0',
+
+            'jamaahs.*.harga'                   => 'nullable|integer|min:0',
+            'jamaahs.*.id_produk_harga_bulanan' => 'nullable|exists:produk_harga_bulanan,id',
+            'jamaahs.*.id_produk_keberangkatan' => 'nullable|exists:produk_keberangkatans,id',
+            'jamaahs.*.id_keberangkatan'        => 'nullable|exists:produk_keberangkatans,id',
+            'jamaahs.*.bulan_harga'             => 'nullable|integer|min:1|max:12',
+            'jamaahs.*.tahun_harga'             => 'nullable|integer|min:2000',
+        ];
+
+        if ($isUpdate) {
+            $rules['jamaahs.*.id_jamaah'] = 'nullable|integer|exists:jamaahs,id_jamaah';
+        }
+
+        return $rules;
+    }
+
+    private function formOptions(): array
+    {
+        return [
+            'produkPakets' => ProdukPaket::query()
+                ->where('is_active', true)
+                ->orderBy('nama_produk')
+                ->get(['id_produk', 'nama_produk', 'durasi_hari', 'kategori']),
+            'diskons'      => Diskon::orderBy('nama_diskon')->get(),
+            'hotelOptions' => Hotel::orderBy('kota')->orderBy('nama_hotel')->get(),
+            'agents'       => Agent::orderBy('name')->get(),
+            'hubunganOptions' => [
+                'Kepala Keluarga', 'Istri', 'Suami', 'Anak', 'Ayah', 'Ibu',
+                'Kakak', 'Adik', 'Saudara', 'Kakek', 'Nenek', 'Lainnya',
+            ],
+        ];
+    }
+
+    private function formData(?Keluarga $keluarga): array
+    {
+        $data = [
+            'prefill' => [
+                'produk' => null, 'keberangkatan' => null,
+                'bulan_harga' => null, 'tahun_harga' => null,
+            ],
+            'jamaahs' => [],
+            'upgradeKeluarga' => [],
+        ];
+        if (!$keluarga) {
+            return $data;
+        }
+
+        $mapUp = fn($u) => [
+            'id_hotel'      => $u->id_hotel,
+            'id_kamar'      => $u->id_kamar,
+            'tipe_kamar'    => $u->tipe_kamar,
+            'harga_per_pax' => (int) $u->harga_per_pax,
+            'jumlah_pax'    => (int) $u->jumlah_pax,
+        ];
+        $date = fn($v) => $v ? \Carbon\Carbon::parse($v)->format('Y-m-d') : null;
+        $url  = fn($p) => $p ? asset('storage/' . $p) : null;
+
+        $kepala = $keluarga->jamaahs->sortByDesc('is_kepala_keluarga')->first();
+        $keb    = $kepala ? $kepala->keberangkatan->first() : null;
+
+        $data['prefill'] = [
+            'produk'        => $keluarga->produk_paket,
+            'keberangkatan' => $keluarga->id_produk_keberangkatan ?: ($keb->id ?? null),
+            'bulan_harga'   => $keluarga->bulan_harga ?: ($keb->pivot->bulan_harga ?? null),
+            'tahun_harga'   => $keluarga->tahun_harga ?: ($keb->pivot->tahun_harga ?? null),
+        ];
+
+        $data['upgradeKeluarga'] = $keluarga->upgradeHotels->map($mapUp)->values()->all();
+
+        $data['jamaahs'] = $keluarga->jamaahs->map(function ($j) use ($mapUp, $date, $url) {
+            return [
+                'id_jamaah' => $j->id_jamaah,
+                'nama_lengkap' => $j->nama_lengkap,
+                'nik' => $j->nik,
+                'nama_ayah' => $j->nama_ayah,
+                'pekerjaan' => $j->pekerjaan,
+                'jenis_kelamin' => $j->jenis_kelamin,
+                'status_kawin' => $j->status_kawin,
+                'wa' => $j->wa,
+                'tempat_lahir' => $j->tempat_lahir,
+                'tanggal_lahir' => $date($j->tanggal_lahir),
+                'hubungan_keluarga' => $j->hubungan_keluarga,
+                'is_kepala_keluarga' => (bool) $j->is_kepala_keluarga,
+                'alamat' => $j->alamat,
+                'provinsi' => $j->provinsi,
+                'kota_kabupaten' => $j->kota_kabupaten,
+                'kecamatan' => $j->kecamatan,
+                'kelurahan' => $j->kelurahan,
+                'kota_asal' => $j->kota_asal,
+                'pulau' => $j->pulau,
+                'bandara_keberangkatan' => $j->bandara_keberangkatan,
+                'nomor_paspor' => $j->nomor_paspor,
+                'paspor_terbit' => $date($j->paspor_terbit),
+                'paspor_expired' => $date($j->paspor_expired),
+                'paspor_diterbitkan_di' => $j->paspor_diterbitkan_di,
+                'is_pembuatan_passport' => (bool) $j->is_pembuatan_passport,
+                'pendampingan_fee' => (int) $j->pendampingan_fee,
+                'pendampingan_fee_petugas' => (int) $j->pendampingan_fee_petugas,
+                'file_ktp_kk_url' => $url($j->file_ktp_kk),
+                'file_vaksin_url' => $url($j->file_vaksin),
+                'file_visa_url'   => $url($j->file_visa),
+                'file_paspor_url' => $url($j->file_paspor),
+                'upgrade_hotels'  => $j->upgradeHotels->map($mapUp)->values()->all(),
+            ];
+        })->values()->all();
+
+        return $data;
+    }
+
+    // ==========================================
+    // CREATE / EDIT
+    // ==========================================
+    public function create()
+    {
+        return view('keluargas.create', array_merge($this->formOptions(), [
+            'keluarga' => null,
+            'formData' => $this->formData(null),
+        ]));
+    }
+
+    public function edit($id)
+    {
+        $keluarga = $this->service->getById($id);
+
+        return view('keluargas.edit', array_merge($this->formOptions(), [
+            'keluarga' => $keluarga,
+            'formData' => $this->formData($keluarga),
+        ]));
+    }
+
+    public function store(Request $request)
+    {
+        $validated = $request->validate($this->rules(false), [
             'jamaahs.required' => 'Minimal 1 jamaah harus diisi.',
         ]);
 
         $validated['fee_agent'] = (int) ($validated['fee_agent'] ?? 0);
 
-        // Upload file jamaah
         foreach ($validated['jamaahs'] as $index => $jamaahData) {
             foreach (['file_ktp_kk', 'file_vaksin', 'file_visa', 'file_paspor'] as $field) {
                 if ($request->hasFile("jamaahs.{$index}.{$field}")) {
                     $file = $request->file("jamaahs.{$index}.{$field}");
                     $filename = time() . '_' . $index . '_' . str_replace('file_', '', $field)
                         . '.' . $file->getClientOriginalExtension();
-                    $path = $file->storeAs('jamaah/dokumen', $filename, 'public');
-                    $validated['jamaahs'][$index][$field] = $path;
+                    $validated['jamaahs'][$index][$field] = $file->storeAs('jamaah/dokumen', $filename, 'public');
                 } else {
                     unset($validated['jamaahs'][$index][$field]);
                 }
@@ -148,10 +259,9 @@ class KeluargaController extends Controller
 
         try {
             $keluarga = $this->service->create($validated);
-            return redirect()->route('transaksional.keluarga.index')
+            return redirect()->route('keluargas.index')
                 ->with('success', "Keluarga '{$keluarga->nama_keluarga}' berhasil ditambahkan!");
         } catch (\Exception $e) {
-            // Cleanup file yang sudah terlanjur diupload
             foreach ($validated['jamaahs'] as $jamaahData) {
                 foreach (['file_ktp_kk', 'file_vaksin', 'file_visa', 'file_paspor'] as $field) {
                     if (!empty($jamaahData[$field]) && Storage::disk('public')->exists($jamaahData[$field])) {
@@ -165,138 +275,47 @@ class KeluargaController extends Controller
 
     public function show($id)
     {
-        $keluarga = $this->service->getByIdWithRelations($id);
-        return view('keluargas.show', compact('keluarga'));
-    }
+        $keluarga = Keluarga::with([
+            'jamaahs.keberangkatan',
+            'jamaahs.upgradeHotels.hotel',
+            'upgradeHotels.hotel',
+        ])->findOrFail($id);
 
-    public function edit($id)
-    {
-        $keluarga       = $this->service->getById($id);
-        $produkPakets   = ProdukPaket::query()
-            ->where('is_active', true)
-            ->orderBy('nama_produk')
-            ->get(['id_produk', 'nama_produk', 'durasi_hari', 'kategori']);
-        $kotaAsals      = KotaAsal::orderBy('nama_kota')->get();
-        $diskons        = Diskon::orderBy('nama_diskon')->get();
-        $hotelOptions   = Hotel::orderBy('kota')->orderBy('nama_hotel')->get();
-        $agents         = Agent::orderBy('name')->get();
-        $hubunganOptions = [
-            'Kepala Keluarga', 'Istri', 'Suami', 'Anak', 'Ayah', 'Ibu',
-            'Kakak', 'Adik', 'Saudara', 'Kakek', 'Nenek', 'Lainnya',
-        ];
+        // ✅ FIX: filter lewat id_jamaah
+        $idJamaahs = $keluarga->jamaahs->pluck('id_jamaah')->toArray();
 
-        // Prefill flow dari jamaah pertama (kepala keluarga)
-        $kepala = $keluarga->jamaahs->sortByDesc('is_kepala_keluarga')->first();
-        $prefill = [
-            'produk'         => $keluarga->produk_paket,
-            'keberangkatan'  => null,
-            'bulan_harga'    => null,
-            'tahun_harga'    => null,
-            'harga_id'       => null,
-            'kota_nama'      => null,
-        ];
+        $transaksis = TransaksiPembayaran::with([
+                'jamaah',
+                'metodePembayaran',
+                'jenisPembayaran',
+                'jenisTransaksi',
+            ])
+            ->whereIn('id_jamaah', $idJamaahs)
+            ->orderBy('tanggal_transaksi', 'desc')
+            ->orderBy('id_transaksi', 'desc')
+            ->get();
 
-        if ($kepala) {
-            $keb = $kepala->keberangkatan->first();
-            if ($keb) {
-                $prefill['keberangkatan'] = (int) $keb->id;
-                $prefill['bulan_harga']   = (int) ($keb->pivot->bulan_harga ?? 0);
-                $prefill['tahun_harga']   = (int) ($keb->pivot->tahun_harga ?? 0);
-                $prefill['harga_id']      = (int) ($keb->pivot->id_produk_harga_bulanan ?? 0);
-            }
-            $prefill['kota_nama'] = $kepala->kota_asal;
-        }
-
-        return view('keluargas.edit', compact(
-            'keluarga',
-            'produkPakets',
-            'kotaAsals',
-            'diskons',
-            'hotelOptions',
-            'agents',
-            'hubunganOptions',
-            'prefill'
-        ));
+        return view('keluargas.show', compact('keluarga', 'transaksis'));
     }
 
     public function update(Request $request, $id)
     {
-        $validated = $request->validate([
-            'nama_keluarga' => 'required|string|max:100',
-            'produk_paket'  => 'required|string|max:100|exists:produk_pakets,nama_produk',
-            'id_diskon'     => 'nullable|exists:diskons,id_diskon',
-            'agent'         => 'nullable|string|max:100',
-            'fee_agent'     => 'nullable|integer|min:0',
-            'keterangan_diskon' => 'nullable|string',
-            'catatan_tambahan'  => 'nullable|string',
-
-            'bulan_keberangkatan'     => 'nullable|integer|min:1|max:12',
-            'tahun_keberangkatan'     => 'nullable|integer|min:2000|max:' . (date('Y') + 10),
-            'bulan_harga'             => 'nullable|integer|min:1|max:12',
-            'tahun_harga'             => 'nullable|integer|min:2000|max:' . (date('Y') + 10),
-            'id_produk_keberangkatan' => 'nullable|exists:produk_keberangkatans,id',
-            'id_produk_harga_bulanan' => 'nullable|exists:produk_harga_bulanan,id',
-            'kota_asal_default'       => 'nullable|string|exists:kota_asals,nama_kota',
-            'harga_default'           => 'nullable|integer|min:0',
-
-            'upgrade_hotels' => 'nullable|array',
-            'upgrade_hotels.*.id_hotel' => 'required_with:upgrade_hotels|exists:hotels,id_hotel',
-            'upgrade_hotels.*.id_kamar' => 'nullable|exists:kamars,id_kamar',
-            'upgrade_hotels.*.tipe_kamar' => 'nullable|string|max:100',
-            'upgrade_hotels.*.jumlah_pax' => 'nullable|integer|min:1',
-            'upgrade_hotels.*.harga_per_pax' => 'nullable|integer|min:0',
-            'upgrade_hotels.*.catatan' => 'nullable|string',
-
-            'jamaahs' => 'required|array|min:1',
-            'jamaahs.*.id_jamaah' => 'nullable|integer|exists:jamaahs,id_jamaah',
-            'jamaahs.*.nama_lengkap' => 'required|string|max:100',
-            'jamaahs.*.nik' => 'nullable|string|max:20',
-            'jamaahs.*.nama_ayah' => 'nullable|string|max:100',
-            'jamaahs.*.pekerjaan' => 'nullable|string|max:100',
-            'jamaahs.*.wa' => 'nullable|string|max:20',
-            'jamaahs.*.jenis_kelamin' => 'nullable|in:L,P',
-            'jamaahs.*.status_kawin' => 'nullable|in:Belum Kawin,Kawin,Cerai Hidup,Cerai Mati',
-            'jamaahs.*.tempat_lahir' => 'nullable|string|max:100',
-            'jamaahs.*.tanggal_lahir' => 'nullable|date',
-            'jamaahs.*.alamat' => 'nullable|string',
-            'jamaahs.*.provinsi' => 'nullable|string|max:100',
-            'jamaahs.*.kota_kabupaten' => 'nullable|string|max:100',
-            'jamaahs.*.kecamatan' => 'nullable|string|max:100',
-            'jamaahs.*.kelurahan' => 'nullable|string|max:100',
-            'jamaahs.*.kota_asal' => 'nullable|string|max:50|exists:kota_asals,nama_kota',
-            'jamaahs.*.nomor_paspor' => 'nullable|string|max:20',
-            'jamaahs.*.paspor_terbit' => 'nullable|date',
-            'jamaahs.*.paspor_expired' => 'nullable|date',
-            'jamaahs.*.paspor_diterbitkan_di' => 'nullable|string|max:100',
-            'jamaahs.*.hubungan_keluarga' => 'nullable|string|max:30',
-            'jamaahs.*.is_kepala_keluarga' => 'nullable|boolean',
-            'jamaahs.*.is_pembuatan_passport' => 'nullable|boolean',
-            'jamaahs.*.pendampingan_fee' => 'nullable|integer|min:0',
-            'jamaahs.*.pendampingan_fee_petugas' => 'nullable|integer|min:0',
-            'jamaahs.*.file_ktp_kk' => 'nullable|file|mimes:jpeg,png,jpg,pdf|max:2048',
-            'jamaahs.*.file_vaksin' => 'nullable|file|mimes:jpeg,png,jpg,pdf|max:2048',
-            'jamaahs.*.file_visa' => 'nullable|file|mimes:jpeg,png,jpg,pdf|max:2048',
-            'jamaahs.*.file_paspor' => 'nullable|file|mimes:jpeg,png,jpg,pdf|max:2048',
-            'jamaahs.*.upgrade_hotels' => 'nullable|array',
-        ]);
-
+        $validated = $request->validate($this->rules(true));
         $validated['fee_agent'] = (int) ($validated['fee_agent'] ?? 0);
 
-        // Upload file jamaah
         foreach ($validated['jamaahs'] as $index => $jamaahData) {
             foreach (['file_ktp_kk', 'file_vaksin', 'file_visa', 'file_paspor'] as $field) {
                 if ($request->hasFile("jamaahs.{$index}.{$field}")) {
                     if (!empty($jamaahData['id_jamaah'])) {
-                        $oldJamaah = \App\Models\Jamaah::find($jamaahData['id_jamaah']);
-                        if ($oldJamaah && $oldJamaah->$field && Storage::disk('public')->exists($oldJamaah->$field)) {
-                            Storage::disk('public')->delete($oldJamaah->$field);
+                        $old = \App\Models\Jamaah::find($jamaahData['id_jamaah']);
+                        if ($old && $old->$field && Storage::disk('public')->exists($old->$field)) {
+                            Storage::disk('public')->delete($old->$field);
                         }
                     }
                     $file = $request->file("jamaahs.{$index}.{$field}");
                     $filename = time() . '_' . $index . '_' . str_replace('file_', '', $field)
                         . '.' . $file->getClientOriginalExtension();
-                    $path = $file->storeAs('jamaah/dokumen', $filename, 'public');
-                    $validated['jamaahs'][$index][$field] = $path;
+                    $validated['jamaahs'][$index][$field] = $file->storeAs('jamaah/dokumen', $filename, 'public');
                 } else {
                     unset($validated['jamaahs'][$index][$field]);
                 }
@@ -305,7 +324,7 @@ class KeluargaController extends Controller
 
         try {
             $keluarga = $this->service->update($id, $validated);
-            return redirect()->route('transaksional.keluarga.index')
+            return redirect()->route('keluargas.index')
                 ->with('success', "Keluarga '{$keluarga->nama_keluarga}' berhasil diperbarui!");
         } catch (\Exception $e) {
             return redirect()->back()->withInput()->with('error', $e->getMessage());
@@ -325,7 +344,7 @@ class KeluargaController extends Controller
         }
 
         $nama = $this->service->delete($id);
-        return redirect()->route('transaksional.keluarga.index')
+        return redirect()->route('keluargas.index')
             ->with('success', "Keluarga '{$nama}' berhasil dihapus!");
     }
 
@@ -335,7 +354,9 @@ class KeluargaController extends Controller
     public function pembayaran($id)
     {
         $keluarga = $this->service->getById($id);
+
         $metodePembayarans = MetodePembayaran::active()->get();
+
         $jenisPembayarans = JenisPembayaran::query()
             ->where(function ($q) {
                 $q->where('nama', 'not like', '%refund%')
@@ -344,8 +365,15 @@ class KeluargaController extends Controller
             ->orderBy('nama', 'asc')
             ->get();
 
-        $transaksis = TransaksiPembayaran::with(['metodePembayaran', 'jenisPembayaran', 'jenisTransaksi'])
-            ->where('id_keluarga', $id)
+        $idJamaahs = $keluarga->jamaahs->pluck('id_jamaah')->toArray();
+
+        $transaksis = TransaksiPembayaran::with([
+                'jamaah',
+                'metodePembayaran',
+                'jenisPembayaran',
+                'jenisTransaksi',
+            ])
+            ->whereIn('id_jamaah', $idJamaahs)
             ->orderBy('created_at', 'asc')
             ->get();
 
@@ -354,10 +382,63 @@ class KeluargaController extends Controller
         ));
     }
 
+    /**
+     * GET  → tampilkan form pembayaran
+     * POST → proses simpan pembayaran (delegasi ke prosesPembayaran)
+     */
     public function bayar(Request $request, $id)
     {
-        $jumlahBayarRaw = preg_replace('/[^\d]/', '', $request->input('jumlah_bayar'));
-        $request->merge(['jumlah_bayar' => (int) $jumlahBayarRaw]);
+        // ============================================
+        // JIKA POST → PROSES SIMPAN PEMBAYARAN
+        // ============================================
+        if ($request->isMethod('post')) {
+            return $this->prosesPembayaran($request, $id);
+        }
+
+        // ============================================
+        // JIKA GET → TAMPILKAN FORM
+        // ============================================
+        $keluarga = Keluarga::with([
+            'jamaahs.keberangkatan',
+            'jamaahs.upgradeHotels.hotel',
+            'upgradeHotels.hotel',
+        ])->findOrFail($id);
+
+        $idJamaahs = $keluarga->jamaahs->pluck('id_jamaah')->toArray();
+
+        $transaksis = TransaksiPembayaran::with([
+                'jamaah',
+                'metodePembayaran',
+                'jenisPembayaran',
+                'jenisTransaksi',
+            ])
+            ->whereIn('id_jamaah', $idJamaahs)
+            ->orderBy('created_at', 'asc')
+            ->get();
+
+        $metodePembayarans = MetodePembayaran::orderBy('jenis_pembayaran')
+            ->orderBy('nama_bank')
+            ->get();
+
+        $jenisPembayarans = JenisPembayaran::orderBy('nama')->get();
+
+        return view('keluargas.pembayaran', compact(
+            'keluarga',
+            'transaksis',
+            'metodePembayarans',
+            'jenisPembayarans'
+        ));
+    }
+
+    /**
+     * Proses simpan pembayaran keluarga / kelompok.
+     * Pembayaran dialokasikan proporsional ke tiap jamaah berdasarkan sisa tagihan.
+     */
+    public function prosesPembayaran(Request $request, $id)
+    {
+        // Bersihkan format Rupiah dari input jumlah_bayar
+        $jumlahRaw = preg_replace('/[^\d]/', '', $request->input('jumlah_bayar'));
+        $request->merge(['jumlah_bayar' => (int) $jumlahRaw]);
 
         $validated = $request->validate([
             'id_metode_pembayaran' => 'required|exists:metode_pembayarans,id_metode',
@@ -366,54 +447,115 @@ class KeluargaController extends Controller
             'jumlah_bayar'         => 'required|integer|min:1',
             'bukti_pembayaran'     => 'required|file|mimes:jpeg,png,jpg,pdf|max:2048',
             'keterangan'           => 'nullable|string',
+        ], [
+            'bukti_pembayaran.required' => 'Bukti pembayaran wajib diupload.',
         ]);
 
-        $keluarga        = $this->service->getById($id);
-        $totalTagihan    = $keluarga->total_tagihan;
-        $totalDibayar    = $keluarga->total_dibayar;
-        $jumlahBayar     = $validated['jumlah_bayar'];
-        $jenisPembayaran = JenisPembayaran::find($validated['id_jenis_pembayaran']);
-        $kode            = $jenisPembayaran->kode;
+        $keluarga = $this->service->getById($id);
 
-        $sisaSaatIni = max(0, $totalTagihan - $totalDibayar);
-
-        if ($kode === 'LUNAS' && $jumlahBayar < $sisaSaatIni) {
-            return redirect()->back()->with('error', 'Jumlah bayar untuk pelunasan harus sebesar sisa tagihan: Rp '
-                . number_format($sisaSaatIni, 0, ',', '.'));
-        }
-        if ($kode === 'REFUND') {
-            return redirect()->back()->with('error', 'Refund tidak bisa lewat form pembayaran.');
-        }
-        if ($jumlahBayar > $sisaSaatIni) {
-            return redirect()->back()->with('error', 'Jumlah bayar melebihi sisa tagihan!');
+        if ($keluarga->jamaahs->isEmpty()) {
+            return redirect()->back()->withInput()
+                ->with('error', 'Keluarga ini belum memiliki jamaah.');
         }
 
+        // Validasi: jumlah bayar tidak boleh melebihi sisa tagihan
+        $sisaTagihan = (int) $keluarga->sisa_tagihan;
+        if ($sisaTagihan > 0 && $validated['jumlah_bayar'] > $sisaTagihan) {
+            return redirect()->back()->withInput()
+                ->with('error', 'Jumlah bayar melebihi sisa tagihan (maks: Rp '
+                    . number_format($sisaTagihan, 0, ',', '.') . ').');
+        }
+
+        // Upload bukti pembayaran
         $buktiPath = null;
         if ($request->hasFile('bukti_pembayaran')) {
             $file = $request->file('bukti_pembayaran');
-            $filename = time() . '_bukti_klg_' . $id . '.' . $file->getClientOriginalExtension();
+            $filename = time() . '_bayar_klg_' . $id . '.' . $file->getClientOriginalExtension();
             $buktiPath = $file->storeAs('keluarga/bukti-pembayaran', $filename, 'public');
         }
 
-        TransaksiPembayaran::create([
-            'id_keluarga'           => $id,
-            'id_jamaah'             => null,
-            'id_metode_pembayaran'  => $validated['id_metode_pembayaran'],
-            'id_jenis_transaksi'    => null,
-            'id_jenis_pembayaran'   => $jenisPembayaran->id_jenis_pembayaran,
-            'tanggal_transaksi'     => $validated['tanggal_transaksi'],
-            'jumlah_bayar'          => $jumlahBayar,
-            'jenis_mutasi'          => 'masuk',
-            'bukti_pembayaran'      => $buktiPath,
-            'keterangan'            => $validated['keterangan'] ?? null,
-            'created_by'            => Auth::user()->name ?? 'System',
-        ]);
+        try {
+            DB::transaction(function () use ($keluarga, $validated, $buktiPath) {
+                $jumlahTotal = (int) $validated['jumlah_bayar'];
 
-        $this->service->recalculateKeluarga($id);
+                // ============================================
+                // ALOKASI PROPORSIONAL KE TIAP JAMAAH
+                // ============================================
+                $jamaahs = $keluarga->jamaahs->filter(function ($j) {
+                    $sisa = max(0, (int) $j->total_tagihan_setelah_diskon - (int) $j->total_dibayar);
+                    return $sisa > 0;
+                });
 
-        return redirect()->route('transaksional.keluarga.pembayaran', $id)
-            ->with('success', "Pembayaran {$jenisPembayaran->nama} sebesar Rp "
-                . number_format($jumlahBayar, 0, ',', '.') . " berhasil!");
+                if ($jamaahs->isEmpty()) {
+                    throw new \RuntimeException('Semua jamaah sudah lunas, tidak ada sisa tagihan.');
+                }
+
+                $totalSisaTagihan = $jamaahs->sum(function ($j) {
+                    return max(0, (int) $j->total_tagihan_setelah_diskon - (int) $j->total_dibayar);
+                });
+
+                $alokasi = [];
+                $teralokasi = 0;
+                $jamaahsArr = $jamaahs->values();
+                $lastIndex = $jamaahsArr->count() - 1;
+
+                foreach ($jamaahsArr as $idx => $jamaah) {
+                    $sisaJamaah = max(0, (int) $jamaah->total_tagihan_setelah_diskon - (int) $jamaah->total_dibayar);
+
+                    if ($idx === $lastIndex) {
+                        $bagian = $jumlahTotal - $teralokasi;
+                    } else {
+                        $bagian = (int) round(($sisaJamaah / $totalSisaTagihan) * $jumlahTotal);
+                    }
+
+                    $bagian = min($bagian, $sisaJamaah);
+
+                    if ($bagian > 0) {
+                        $alokasi[] = ['jamaah' => $jamaah, 'jumlah' => $bagian];
+                        $teralokasi += $bagian;
+                    }
+                }
+
+                if ($teralokasi < $jumlahTotal && count($alokasi) > 0) {
+                    $alokasi[0]['jumlah'] += ($jumlahTotal - $teralokasi);
+                }
+
+                // ============================================
+                // SIMPAN TRANSAKSI PER JAMAAH
+                // ============================================
+                foreach ($alokasi as $item) {
+                    TransaksiPembayaran::create([
+                        'id_jamaah'             => $item['jamaah']->id_jamaah,
+                        'id_metode_pembayaran'  => $validated['id_metode_pembayaran'],
+                        'id_jenis_transaksi'    => null,
+                        'id_jenis_pembayaran'   => $validated['id_jenis_pembayaran'],
+                        'tanggal_transaksi'     => $validated['tanggal_transaksi'],
+                        'jumlah_bayar'          => $item['jumlah'],
+                        'jenis_mutasi'          => 'masuk',
+                        'bukti_pembayaran'      => $buktiPath,
+                        'keterangan'            => $validated['keterangan'] ?? null,
+                        'created_by'            => Auth::user()->name ?? 'System',
+                    ]);
+
+                    // Update total_dibayar & sisa_tagihan di tabel jamaahs
+                    $item['jamaah']->increment('total_dibayar', $item['jumlah']);
+                    $item['jamaah']->decrement('sisa_tagihan', $item['jumlah']);
+                }
+
+                $this->service->recalculateKeluarga($keluarga->id_keluarga);
+            });
+
+            return redirect()->route('transaksional.keluarga.pembayaran', $id)
+                ->with('success', 'Pembayaran sebesar Rp '
+                    . number_format($validated['jumlah_bayar'], 0, ',', '.')
+                    . ' berhasil diproses!');
+        } catch (\Exception $e) {
+            if ($buktiPath && Storage::disk('public')->exists($buktiPath)) {
+                Storage::disk('public')->delete($buktiPath);
+            }
+            return redirect()->back()->withInput()
+                ->with('error', 'Gagal memproses pembayaran: ' . $e->getMessage());
+        }
     }
 
     public function prosesRefund(Request $request, $id)
@@ -423,6 +565,7 @@ class KeluargaController extends Controller
 
         $validated = $request->validate([
             'id_metode_pembayaran' => 'required|exists:metode_pembayarans,id_metode',
+            'id_jamaah'            => 'required|exists:jamaahs,id_jamaah',
             'tanggal_transaksi'    => 'required|date',
             'jumlah_refund'        => 'required|integer|min:1',
             'bukti_pembayaran'     => 'nullable|file|mimes:jpeg,png,jpg,pdf|max:2048',
@@ -432,9 +575,15 @@ class KeluargaController extends Controller
 
         $keluarga = $this->service->getById($id);
 
+        $jamaahValid = $keluarga->jamaahs->firstWhere('id_jamaah', (int) $validated['id_jamaah']);
+        if (!$jamaahValid) {
+            return redirect()->back()->withInput()
+                ->with('error', 'Jamaah penerima refund tidak valid untuk keluarga ini.');
+        }
+
         if ($validated['jumlah_refund'] > (int) $keluarga->sisa_kelebihan_bayar) {
-            return redirect()->back()->with('error',
-                'Jumlah refund melebihi sisa kelebihan bayar.');
+            return redirect()->back()->withInput()
+                ->with('error', 'Jumlah refund melebihi sisa kelebihan bayar.');
         }
 
         $buktiPath = null;
@@ -454,8 +603,7 @@ class KeluargaController extends Controller
             }
 
             TransaksiPembayaran::create([
-                'id_keluarga'           => $id,
-                'id_jamaah'             => null,
+                'id_jamaah'             => $validated['id_jamaah'],
                 'id_metode_pembayaran'  => $validated['id_metode_pembayaran'],
                 'id_jenis_transaksi'    => null,
                 'id_jenis_pembayaran'   => $jenisRefund->id_jenis_pembayaran,
@@ -483,22 +631,25 @@ class KeluargaController extends Controller
 
     public function hapusTransaksi($id)
     {
-        $transaksi = TransaksiPembayaran::findOrFail($id);
-        $keluargaId = $transaksi->id_keluarga;
+        $transaksi = TransaksiPembayaran::with('jamaah')->findOrFail($id);
+        $keluargaId = $transaksi->jamaah?->id_keluarga;
 
         if ($transaksi->bukti_pembayaran && Storage::disk('public')->exists($transaksi->bukti_pembayaran)) {
             Storage::disk('public')->delete($transaksi->bukti_pembayaran);
         }
         $transaksi->delete();
 
-        $this->service->recalculateKeluarga($keluargaId);
+        if ($keluargaId) {
+            $this->service->recalculateKeluarga($keluargaId);
+            return redirect()->route('transaksional.keluarga.pembayaran', $keluargaId)
+                ->with('success', 'Transaksi pembayaran berhasil dihapus!');
+        }
 
-        return redirect()->route('transaksional.keluarga.pembayaran', $keluargaId)
-            ->with('success', 'Transaksi pembayaran berhasil dihapus!');
+        return redirect()->back()->with('success', 'Transaksi pembayaran berhasil dihapus!');
     }
 
     // ==========================================
-    // AJAX — fitur lama (dipertahankan untuk kompatibilitas)
+    // AJAX — fitur lama
     // ==========================================
     public function getKeberangkatanByProduk(Request $request)
     {
@@ -612,7 +763,7 @@ class KeluargaController extends Controller
     }
 
     // ==========================================
-    // FLOW: Produk -> Bulan -> Periode Harga -> Kota -> Harga
+    // FLOW
     // ==========================================
     public function flowBulan(Request $request)
     {
@@ -677,12 +828,18 @@ class KeluargaController extends Controller
     {
         $keluarga = $this->service->getByIdWithRelations($id);
 
-        $transaksis = TransaksiPembayaran::with(['metodePembayaran', 'jenisPembayaran', 'jenisTransaksi'])
-            ->where('id_keluarga', $id)
+        $idJamaahs = $keluarga->jamaahs->pluck('id_jamaah')->toArray();
+
+        $transaksis = TransaksiPembayaran::with([
+                'jamaah',
+                'metodePembayaran',
+                'jenisPembayaran',
+                'jenisTransaksi',
+            ])
+            ->whereIn('id_jamaah', $idJamaahs)
             ->orderBy('created_at', 'asc')
             ->get();
 
-        // Generate PDF dengan dompdf
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('keluargas.pdf-pembayaran', [
             'keluarga' => $keluarga,
             'transaksis' => $transaksis,

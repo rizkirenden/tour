@@ -11,9 +11,15 @@ class KotaAsalService
     {
         $query = KotaAsal::query();
 
+        // Filter pulau (exact match)
+        if (!empty($filters['pulau'])) {
+            $query->where('pulau', $filters['pulau']);
+        }
+
+        // Filter search (LIKE multi-kolom)
         if (!empty($filters['search'])) {
             $search = $filters['search'];
-            $query->where(function($q) use ($search) {
+            $query->where(function ($q) use ($search) {
                 $q->where('nama_kota', 'like', "%{$search}%")
                   ->orWhere('provinsi', 'like', "%{$search}%")
                   ->orWhere('pulau', 'like', "%{$search}%")
@@ -22,6 +28,19 @@ class KotaAsalService
         }
 
         return $query->orderBy('nama_kota', 'asc')->paginate(10);
+    }
+
+    /**
+     * Ambil daftar pulau unik (untuk dropdown filter)
+     */
+    public function getPulauList()
+    {
+        return KotaAsal::query()
+            ->whereNotNull('pulau')
+            ->where('pulau', '!=', '')
+            ->distinct()
+            ->orderBy('pulau', 'asc')
+            ->pluck('pulau');
     }
 
     public function getById($id)

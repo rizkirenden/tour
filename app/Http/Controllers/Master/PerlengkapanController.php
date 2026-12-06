@@ -18,14 +18,19 @@ class PerlengkapanController extends Controller
 
     public function index(Request $request)
     {
-        $filters = $request->only(['search']);
+        // 1. Whitelist filter
+        $filters = $request->only(['search', 'kategori']);
         $data = $this->service->getAll($filters);
 
+        // 2. Opsi dropdown kategori
+        $kategoriOptions = $this->service->getKategoriOptions();
+
+        // 3. Handle AJAX (partial table)
         if ($request->ajax()) {
-            return view('perlengkapans.table', compact('data'));
+            return view('perlengkapans.table', compact('data', 'kategoriOptions'));
         }
 
-        return view('perlengkapans.index', compact('data'));
+        return view('perlengkapans.index', compact('data', 'kategoriOptions'));
     }
 
     public function create()

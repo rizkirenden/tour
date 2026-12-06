@@ -12,11 +12,12 @@ class JenisPembayaranService
     {
         $query = JenisPembayaran::query();
 
+        // Filter search (LIKE multi-kolom)
         if (!empty($filters['search'])) {
             $search = $filters['search'];
             $query->where(function ($q) use ($search) {
                 $q->where('nama', 'like', "%{$search}%")
-                    ->orWhere('keterangan', 'like', "%{$search}%");
+                  ->orWhere('keterangan', 'like', "%{$search}%");
             });
         }
 

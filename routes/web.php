@@ -100,11 +100,17 @@ Route::prefix('transaksional')->name('transaksional.')->group(function () {
         ->name('keluarga.hapus-transaksi');
 
     Route::get('keluarga/{id}/pembayaran', [KeluargaController::class, 'pembayaran'])->name('keluarga.pembayaran');
-    Route::post('keluarga/{id}/bayar', [KeluargaController::class, 'bayar'])->name('keluarga.bayar');
+
+    // ✅ GET: tampilkan form pembayaran
+    Route::get('keluarga/{id}/bayar', [KeluargaController::class, 'bayar'])->name('keluarga.bayar');
+
+    // ✅ POST: proses simpan pembayaran (BARU)
+    Route::post('keluarga/{id}/bayar', [KeluargaController::class, 'prosesPembayaran'])->name('keluarga.bayar.store');
+
     Route::get('keluarga/{id}/cetak-pembayaran', [KeluargaController::class, 'cetakPembayaran'])->name('keluarga.cetak_pembayaran');
     Route::post('keluarga/{id}/proses-refund', [KeluargaController::class, 'prosesRefund'])->name('keluarga.proses-refund');
 
-        // FLOW baru Keluarga: Produk -> Bulan -> Periode Harga -> Kota -> Harga
+    // FLOW baru Keluarga: Produk -> Bulan -> Periode Harga -> Kota -> Harga
     Route::get('keluarga/flow/bulan',         [KeluargaController::class, 'flowBulan'])->name('keluarga.flow.bulan');
     Route::get('keluarga/flow/periode-harga', [KeluargaController::class, 'flowPeriodeHarga'])->name('keluarga.flow.periode-harga');
     Route::get('keluarga/flow/kota',          [KeluargaController::class, 'flowKota'])->name('keluarga.flow.kota');
@@ -145,21 +151,20 @@ Route::prefix('transaksional')->name('transaksional.')->group(function () {
     // ==========================================
     Route::resource('jamaah', JamaahController::class);
 
-Route::get('jamaah/flow/produk',        [JamaahController::class, 'flowProduk'])->name('jamaah.flow.produk');
-Route::get('jamaah/flow/bulan',         [JamaahController::class, 'flowBulan'])->name('jamaah.flow.bulan');
-Route::get('jamaah/flow/periode-harga', [JamaahController::class, 'flowPeriodeHarga'])->name('jamaah.flow.periode-harga');
-Route::get('jamaah/flow/kota',          [JamaahController::class, 'flowKota'])->name('jamaah.flow.kota');
-Route::get('jamaah/flow/harga',         [JamaahController::class, 'flowHarga'])->name('jamaah.flow.harga');
+    Route::get('jamaah/flow/produk',        [JamaahController::class, 'flowProduk'])->name('jamaah.flow.produk');
+    Route::get('jamaah/flow/bulan',         [JamaahController::class, 'flowBulan'])->name('jamaah.flow.bulan');
+    Route::get('jamaah/flow/periode-harga', [JamaahController::class, 'flowPeriodeHarga'])->name('jamaah.flow.periode-harga');
+    Route::get('jamaah/flow/kota',          [JamaahController::class, 'flowKota'])->name('jamaah.flow.kota');
+    Route::get('jamaah/flow/harga',         [JamaahController::class, 'flowHarga'])->name('jamaah.flow.harga');
+
     // ==========================================
     // DEPARTURE
     // ==========================================
     Route::resource('departure', DepartureController::class);
 
-    // ---- PRINT MANIFEST (HARUS SEBELUM wildcard /{id}) ----
     Route::get('departure/{id}/manifest', [DepartureController::class, 'printManifest'])
         ->name('departure.manifest');
 
-         // ---- EXPORT EXCEL SIKOPAT ----
     Route::get('departure/{id}/excel-sikopat', [DepartureController::class, 'exportExcelSikopat'])
         ->name('departure.excel-sikopat');
 
@@ -176,15 +181,9 @@ Route::get('jamaah/flow/harga',         [JamaahController::class, 'flowHarga'])-
     Route::put('departure/{id}/update-hotel', [DepartureController::class, 'updateHotel'])
         ->name('departure.update-hotel');
 
-    // ==========================================
-    // HARGA ASLI UPGRADE HOTEL
-    // ==========================================
     Route::post('departure/{id}/harga-asli-upgrade', [DepartureController::class, 'updateHargaAsliUpgrade'])
         ->name('departure.update-harga-asli-upgrade');
 
-    // ==========================================
-    // PEMBAYARAN TAK TERDUGA
-    // ==========================================
     Route::post('departure/{id}/pembayaran-tak-terduga', [DepartureController::class, 'storePembayaranTakTerduga'])
         ->name('departure.store-pembayaran-tak-terduga');
     Route::put('departure/{departureId}/pembayaran-tak-terduga/{pembayaranId}', [DepartureController::class, 'updatePembayaranTakTerduga'])
@@ -192,9 +191,6 @@ Route::get('jamaah/flow/harga',         [JamaahController::class, 'flowHarga'])-
     Route::delete('departure/{departureId}/pembayaran-tak-terduga/{pembayaranId}', [DepartureController::class, 'removePembayaranTakTerduga'])
         ->name('departure.remove-pembayaran-tak-terduga');
 
-    // ==========================================
-    // PERLENGKAPAN
-    // ==========================================
     Route::put('departure/{id}/update-perlengkapan', [DepartureController::class, 'updatePerlengkapan'])
         ->name('departure.update-perlengkapan');
     Route::delete('departure/{departureId}/remove-perlengkapan/{departurePerlengkapanId}', [DepartureController::class, 'removePerlengkapan'])
@@ -204,21 +200,15 @@ Route::get('jamaah/flow/harga',         [JamaahController::class, 'flowHarga'])-
     Route::get('get-perlengkapan-detail/{perlengkapanId}', [DepartureController::class, 'getPerlengkapanDetail'])
         ->name('get-perlengkapan-detail');
 
-    // ---- Status Jamaah Perlengkapan (single toggle - AJAX) ----
     Route::post('departure/perlengkapan-status-jamaah/{departurePerlengkapanId}/{jamaahId}/ajax', [DepartureController::class, 'updatePerlengkapanStatusJamaahAjax'])
         ->name('departure.update-perlengkapan-status-jamaah-ajax');
 
-    // ---- Status Jamaah Perlengkapan (single toggle - form lama) ----
     Route::patch('departure/update-perlengkapan-status-jamaah/{departurePerlengkapanId}/{jamaahId}', [DepartureController::class, 'updatePerlengkapanStatusJamaah'])
         ->name('departure.update-perlengkapan-status-jamaah');
 
-    // ---- Bulk update status jamaah Perlengkapan ----
     Route::post('departure/{departureId}/perlengkapan/{departurePerlengkapanId}/status-jamaah-bulk', [DepartureController::class, 'bulkUpdatePerlengkapanStatusJamaah'])
         ->name('departure.bulk-update-perlengkapan-status-jamaah');
 
-    // ==========================================
-    // JENIS TRANSAKSI
-    // ==========================================
     Route::put('departure/{id}/jenis-transaksi', [DepartureController::class, 'updateJenisTransaksi'])
         ->name('departure.update-jenis-transaksi');
     Route::delete('departure/{departureId}/jenis-transaksi/{jenisTransaksiId}', [DepartureController::class, 'removeJenisTransaksi'])
@@ -226,37 +216,27 @@ Route::get('jamaah/flow/harga',         [JamaahController::class, 'flowHarga'])-
     Route::patch('departure/{departureId}/jenis-transaksi/{jenisTransaksiId}/harga', [DepartureController::class, 'updateJenisTransaksiHarga'])
         ->name('departure.update-jenis-transaksi-harga');
 
-    // ---- Status Jamaah Jenis Transaksi (single toggle - AJAX) ----
     Route::post('departure/jenis-transaksi-status-jamaah/{departureJenisTransaksiId}/{jamaahId}/ajax', [DepartureController::class, 'updateJenisTransaksiStatusJamaahAjax'])
         ->name('departure.update-jenis-transaksi-status-jamaah-ajax');
 
-    // ---- Status Jamaah Jenis Transaksi (single toggle - form lama) ----
     Route::patch(
         'departure/update-jenis-transaksi-status-jamaah/{departureJenisTransaksiId}/{jamaahId}',
         [DepartureController::class, 'updateJenisTransaksiStatusJamaah']
     )->name('departure.update-jenis-transaksi-status-jamaah');
 
-    // ---- Bulk update status jamaah Jenis Transaksi ----
     Route::post('departure/{departureId}/jenis-transaksi/{departureJenisTransaksiId}/status-jamaah-bulk', [DepartureController::class, 'bulkUpdateJenisTransaksiStatusJamaah'])
         ->name('departure.bulk-update-jenis-transaksi-status-jamaah');
 
-    // ---- Detail Jenis Transaksi ----
     Route::get(
         'get-jenis-transaksi-detail/{departureJenisTransaksiId}',
         [DepartureController::class, 'getJenisTransaksiDetail']
     )->name('get-jenis-transaksi-detail');
 
-    // ==========================================
-    // PAKET TOUR HOTEL
-    // ==========================================
     Route::put('departure/{id}/paket-tour-hotel', [DepartureController::class, 'updatePaketTourHotel'])
         ->name('departure.update-paket-tour-hotel');
     Route::get('departure/{id}/paket-tour-hotels', [DepartureController::class, 'getPaketTourHotels'])
         ->name('departure.get-paket-tour-hotels');
 
-    // ==========================================
-    // CATATAN, STATUS, RECALCULATE
-    // ==========================================
     Route::put('departure/{id}/update-catatan', [DepartureController::class, 'updateCatatan'])
         ->name('departure.update-catatan');
 
@@ -277,9 +257,6 @@ Route::get('jamaah/flow/harga',         [JamaahController::class, 'flowHarga'])-
     Route::post('departure/{id}/batalkan-selesai', [DepartureController::class, 'batalkanSelesai'])
         ->name('departure.batalkan-selesai');
 
-    // ==========================================
-    // AJAX HELPER ROUTES (untuk Departure)
-    // ==========================================
     Route::get('get-jamaah-by-produk/{id_produk}', [DepartureController::class, 'getJamaahByProduk'])
         ->name('get-jamaah-by-produk');
     Route::get('get-kamars-by-hotel/{idHotel}', [DepartureController::class, 'getKamarsByHotel'])

@@ -14,6 +14,8 @@ use App\Models\DepartureJenisTransaksi;
 use App\Models\DeparturePaketTourHotel;
 use App\Models\Hotel;
 use App\Models\JenisTransaksi;
+use App\Models\Perlengkapan;
+use App\Models\PerlengkapanJamaah;
 use Illuminate\Http\Request;
 use App\Models\DepartureJenisTransaksiJamaah;
 use Illuminate\Validation\Rule;
@@ -21,6 +23,9 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use App\Exports\ManifestSikopatExport;
 use Maatwebsite\Excel\Facades\Excel;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 class DepartureController extends Controller
 {
@@ -37,11 +42,30 @@ class DepartureController extends Controller
     private function assertUnlocked($id): void
     {
         if ($id === null) return;
-        $departure = \App\Models\Departure::find($id);
+        $departure = Departure::find($id);
         if ($departure && $departure->perjalanan_selesai) {
             abort(403, 'Perjalanan sudah SELESAI. Data terkunci. Klik "Batalkan Selesai" untuk membuka.');
         }
     }
+
+    /**
+     * Helper response error (JSON atau redirect back).
+     */
+    private function respondError(Request $request, string $message, array $errors = [])
+    {
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => false,
+                'message' => $message,
+                'errors'  => $errors,
+            ], 422);
+        }
+        return back()->withErrors($errors ?: ['error' => $message])->withInput();
+    }
+
+    // ================================================================
+    // MARK SELESAI / BATALKAN SELESAI
+    // ================================================================
 
     public function markSelesai(Request $request, $id)
     {
@@ -65,6 +89,10 @@ class DepartureController extends Controller
         }
     }
 
+    // ================================================================
+    // CRUD DEPARTURE
+    // ================================================================
+
     public function index(Request $request)
     {
         $filters = $request->only(['search', 'status']);
@@ -79,11 +107,11 @@ class DepartureController extends Controller
 
     public function create()
     {
-        $produkOptions = $this->service->getProdukOptions();
-        $statusOptions = $this->service->getStatusOptions();
+        $produkOptions   = $this->service->getProdukOptions();
+        $statusOptions   = $this->service->getStatusOptions();
         $maskapaiOptions = $this->service->getMaskapaiOptions();
-        $hotelOptions = $this->service->getHotelOptions();
-        $jamaahs = $this->service->getAvailableJamaahs();
+        $hotelOptions    = $this->service->getHotelOptions();
+        $jamaahs         = $this->service->getAvailableJamaahs();
 
         return view('departures.create', compact(
             'produkOptions',
@@ -97,14 +125,14 @@ class DepartureController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'id_produk' => 'required|exists:produk_pakets,id_produk',
-            'nama_keberangkatan' => 'required|string|max:100',
-            'tanggal_keberangkatan' => 'required|date',
-            'tanggal_kepulangan' => 'required|date|after:tanggal_keberangkatan',
-            'bulan_keberangkatan' => 'nullable|integer|min:1|max:12',
-            'tahun_keberangkatan' => 'nullable|integer|min:2000|max:' . (date('Y') + 10),
-            'kuota' => 'required|integer|min:1',
-            'id_status' => 'nullable|exists:status_keberangkatans,id_status',
+            'id_produk'              => 'required|exists:produk_pakets,id_produk',
+            'nama_keberangkatan'     => 'required|string|max:100',
+            'tanggal_keberangkatan'  => 'required|date',
+            'tanggal_kepulangan'     => 'required|date|after:tanggal_keberangkatan',
+            'bulan_keberangkatan'    => 'nullable|integer|min:1|max:12',
+            'tahun_keberangkatan'    => 'nullable|integer|min:2000|max:' . (date('Y') + 10),
+            'kuota'                  => 'required|integer|min:1',
+            'id_status'              => 'nullable|exists:status_keberangkatans,id_status',
         ]);
 
         $departure = $this->service->create($validated);
@@ -115,12 +143,12 @@ class DepartureController extends Controller
 
     public function show($id)
     {
-        $departure = $this->service->getById($id);
-        $maskapaiOptions = $this->service->getMaskapaiOptions();
-        $hotelOptions = $this->service->getHotelOptions();
-        $jamaahs = $this->service->getAllJamaahsForSelection($id);
-        $perlengkapanOptions = $this->service->getPerlengkapanOptionsForDeparture($id);
-        $jenisTransaksiOptions = $this->service->getAvailableJenisTransaksi($id);
+        $departure              = $this->service->getById($id);
+        $maskapaiOptions        = $this->service->getMaskapaiOptions();
+        $hotelOptions           = $this->service->getHotelOptions();
+        $jamaahs                = $this->service->getAllJamaahsForSelection($id);
+        $perlengkapanOptions    = $this->service->getPerlengkapanOptionsForDeparture($id);
+        $jenisTransaksiOptions  = $this->service->getAvailableJenisTransaksi($id);
 
         if ($departure->produk && $departure->produk->paketTour) {
             $departure->produk->paketTour->load('hotels.kamars');
@@ -138,7 +166,7 @@ class DepartureController extends Controller
 
     public function edit($id)
     {
-        $departure = $this->service->getById($id);
+        $departure     = $this->service->getById($id);
         $produkOptions = $this->service->getProdukOptions();
         $statusOptions = $this->service->getStatusOptions();
 
@@ -154,14 +182,14 @@ class DepartureController extends Controller
         $this->assertUnlocked($id);
 
         $validated = $request->validate([
-            'id_produk' => 'required|exists:produk_pakets,id_produk',
-            'nama_keberangkatan' => 'required|string|max:100',
-            'tanggal_keberangkatan' => 'required|date',
-            'tanggal_kepulangan' => 'required|date|after:tanggal_keberangkatan',
-            'bulan_keberangkatan' => 'nullable|integer|min:1|max:12',
-            'tahun_keberangkatan' => 'nullable|integer|min:2000|max:' . (date('Y') + 10),
-            'kuota' => 'required|integer|min:1',
-            'id_status' => 'nullable|exists:status_keberangkatans,id_status',
+            'id_produk'              => 'required|exists:produk_pakets,id_produk',
+            'nama_keberangkatan'     => 'required|string|max:100',
+            'tanggal_keberangkatan'  => 'required|date',
+            'tanggal_kepulangan'     => 'required|date|after:tanggal_keberangkatan',
+            'bulan_keberangkatan'    => 'nullable|integer|min:1|max:12',
+            'tahun_keberangkatan'    => 'nullable|integer|min:2000|max:' . (date('Y') + 10),
+            'kuota'                  => 'required|integer|min:1',
+            'id_status'              => 'nullable|exists:status_keberangkatans,id_status',
         ]);
 
         $departure = $this->service->update($id, $validated);
@@ -219,7 +247,7 @@ class DepartureController extends Controller
             $departure = $this->service->updateHargaAsliUpgrade($id, $validated['harga_asli_upgrade_total']);
 
             $selisih = $departure->selisih_upgrade_hotel;
-            $status = $selisih > 0 ? 'PROFIT' : ($selisih < 0 ? 'MINUS' : 'SAMA');
+            $status  = $selisih > 0 ? 'PROFIT' : ($selisih < 0 ? 'MINUS' : 'SAMA');
 
             return redirect()->route('transaksional.departure.show', $id)
                 ->with('success', "Harga asli upgrade berhasil disimpan! Selisih: {$status} Rp " . number_format(abs($selisih), 0, ',', '.'));
@@ -250,7 +278,7 @@ class DepartureController extends Controller
 
         try {
             $availableJamaahs = $this->service->getAvailableJamaahsForSync($id);
-            $departure = $this->service->getById($id);
+            $departure        = $this->service->getById($id);
             $currentJamaahIds = $departure->jamaahs->pluck('id_jamaah')->toArray();
 
             $newJamaahs = $availableJamaahs->filter(function ($jamaah) use ($currentJamaahIds) {
@@ -277,7 +305,7 @@ class DepartureController extends Controller
 
         if (!$produk) {
             return response()->json([
-                'html' => '<p class="text-sm text-gray-400 col-span-3 text-center py-4">Produk tidak ditemukan</p>',
+                'html'  => '<p class="text-sm text-gray-400 col-span-3 text-center py-4">Produk tidak ditemukan</p>',
                 'count' => 0
             ]);
         }
@@ -312,8 +340,8 @@ class DepartureController extends Controller
         }
 
         return response()->json([
-            'html' => $html,
-            'count' => $jamaahs->count(),
+            'html'   => $html,
+            'count'  => $jamaahs->count(),
             'produk' => $produk->nama_produk
         ]);
     }
@@ -333,7 +361,7 @@ class DepartureController extends Controller
 
         if (!$hotel) {
             return response()->json([
-                'html' => '<p class="text-sm text-gray-400 col-span-2 text-center py-4">Hotel tidak ditemukan</p>',
+                'html'  => '<p class="text-sm text-gray-400 col-span-2 text-center py-4">Hotel tidak ditemukan</p>',
                 'count' => 0
             ]);
         }
@@ -345,13 +373,13 @@ class DepartureController extends Controller
 
         if ($idHotel == $departure->id_hotel_mekkah) {
             $selectedKamars = $departure->hotelMekkahDetails->pluck('id_kamar')->toArray();
-            $details = $departure->hotelMekkahDetails;
+            $details        = $departure->hotelMekkahDetails;
         } elseif ($idHotel == $departure->id_hotel_madinah) {
             $selectedKamars = $departure->hotelMadinahDetails->pluck('id_kamar')->toArray();
-            $details = $departure->hotelMadinahDetails;
+            $details        = $departure->hotelMadinahDetails;
         } elseif ($idHotel == $departure->id_hotel_transit) {
             $selectedKamars = $departure->hotelTransitDetails->pluck('id_kamar')->toArray();
-            $details = $departure->hotelTransitDetails;
+            $details        = $departure->hotelTransitDetails;
         }
 
         $kamars = Kamar::where('id_hotel', $idHotel)
@@ -362,11 +390,11 @@ class DepartureController extends Controller
         if ($kamars->count() > 0) {
             foreach ($kamars as $kamar) {
                 $isChecked = in_array($kamar->id_kamar, $selectedKamars) ? 'checked' : '';
-                $detail = $details->where('id_kamar', $kamar->id_kamar)->first();
+                $detail    = $details->where('id_kamar', $kamar->id_kamar)->first();
 
-                $jumlah = $detail->jumlah_kamar ?? 1;
-                $harga = $detail->harga_per_malam ?? 0;
-                $durasi = $detail->durasi_menginap ?? 1;
+                $jumlah  = $detail->jumlah_kamar ?? 1;
+                $harga   = $detail->harga_per_malam ?? 0;
+                $durasi  = $detail->durasi_menginap ?? 1;
                 $catatan = $detail->catatan ?? '';
 
                 $html .= '
@@ -425,7 +453,7 @@ class DepartureController extends Controller
         }
 
         return response()->json([
-            'html' => $html,
+            'html'  => $html,
             'count' => $kamars->count(),
             'hotel' => $hotel->nama_hotel
         ]);
@@ -437,7 +465,7 @@ class DepartureController extends Controller
 
         if (!$hotel) {
             return response()->json([
-                'html' => '<p class="text-sm text-gray-400 col-span-2 text-center py-4">Hotel tidak ditemukan</p>',
+                'html'  => '<p class="text-sm text-gray-400 col-span-2 text-center py-4">Hotel tidak ditemukan</p>',
                 'count' => 0
             ]);
         }
@@ -456,11 +484,11 @@ class DepartureController extends Controller
         if ($kamars->count() > 0) {
             foreach ($kamars as $kamar) {
                 $isChecked = in_array($kamar->id_kamar, $selectedKamars) ? 'checked' : '';
-                $existing = $existingItems->where('id_kamar', $kamar->id_kamar)->first();
+                $existing  = $existingItems->where('id_kamar', $kamar->id_kamar)->first();
 
-                $jumlah = $existing->jumlah_kamar ?? 1;
-                $harga = $existing->harga_per_malam ?? 0;
-                $durasi = $existing->durasi_menginap ?? 1;
+                $jumlah  = $existing->jumlah_kamar ?? 1;
+                $harga   = $existing->harga_per_malam ?? 0;
+                $durasi  = $existing->durasi_menginap ?? 1;
                 $catatan = $existing->catatan ?? '';
 
                 $html .= '
@@ -519,12 +547,19 @@ class DepartureController extends Controller
         }
 
         return response()->json([
-            'html' => $html,
+            'html'  => $html,
             'count' => $kamars->count(),
             'hotel' => $hotel->nama_hotel
         ]);
     }
 
+    // ================================================================
+    // PERLENGKAPAN
+    // ================================================================
+
+    /**
+     * ✅ AJAX: detail perlengkapan untuk modal detail
+     */
     public function getPerlengkapanDetail($perlengkapanId)
     {
         $departurePerlengkapan = DeparturePerlengkapan::with([
@@ -533,13 +568,13 @@ class DepartureController extends Controller
             'departure',
         ])->findOrFail($perlengkapanId);
 
-        $jamaahs = $departurePerlengkapan->perlengkapanJamaahs;
-        $total = $jamaahs->count();
+        $jamaahs     = $departurePerlengkapan->perlengkapanJamaahs;
+        $total       = $jamaahs->count();
         $sudahTerima = $jamaahs->where('status_terima', 'Sudah Diterima')->count();
         $belumTerima = $total - $sudahTerima;
         $departurePerlengkapanId = $departurePerlengkapan->id;
         $departureId = $departurePerlengkapan->id_departure;
-        $locked = (bool) ($departurePerlengkapan->departure->perjalanan_selesai ?? false);
+        $locked      = (bool) ($departurePerlengkapan->departure->perjalanan_selesai ?? false);
 
         $html = '
         <div class="mb-4">
@@ -633,10 +668,10 @@ class DepartureController extends Controller
         </div>';
 
         return response()->json([
-            'html' => $html,
+            'html'              => $html,
             'nama_perlengkapan' => $departurePerlengkapan->perlengkapan->nama_perlengkapan,
-            'departure_id' => $departureId,
-            'locked' => $locked,
+            'departure_id'      => $departureId,
+            'locked'            => $locked,
         ]);
     }
 
@@ -644,13 +679,13 @@ class DepartureController extends Controller
     {
         $departureJenisTransaksi = $this->service->getJenisTransaksiDetail($departureJenisTransaksiId);
 
-        $jamaahs = $departureJenisTransaksi->departureJenisTransaksiJamaahs;
-        $total = $jamaahs->count();
+        $jamaahs     = $departureJenisTransaksi->departureJenisTransaksiJamaahs;
+        $total       = $jamaahs->count();
         $sudahTerima = $jamaahs->where('status_terima', 'Sudah Diterima')->count();
         $belumTerima = $total - $sudahTerima;
         $departureJenisTransaksiId = $departureJenisTransaksi->id;
         $departureId = $departureJenisTransaksi->id_departure;
-        $locked = (bool) ($departureJenisTransaksi->departure->perjalanan_selesai ?? false);
+        $locked      = (bool) ($departureJenisTransaksi->departure->perjalanan_selesai ?? false);
 
         $html = '
         <div class="mb-4">
@@ -744,26 +779,30 @@ class DepartureController extends Controller
         </div>';
 
         return response()->json([
-            'html' => $html,
-            'nama_jenis_transaksi' => $departureJenisTransaksi->jenisTransaksi->nama,
-            'departure_id' => $departureId,
-            'locked' => $locked,
+            'html'                   => $html,
+            'nama_jenis_transaksi'   => $departureJenisTransaksi->jenisTransaksi->nama,
+            'departure_id'           => $departureId,
+            'locked'                 => $locked,
         ]);
     }
+
+    // ================================================================
+    // UPDATE MASKAPAI, HOTEL, JAMAAH
+    // ================================================================
 
     public function updateMaskapai(Request $request, $id)
     {
         $this->assertUnlocked($id);
 
         $validated = $request->validate([
-            'id_maskapai_domestik_berangkat' => 'nullable|exists:maskapais,id_maskapai',
-            'harga_maskapai_domestik_berangkat' => 'nullable|integer|min:0',
-            'id_maskapai_domestik_pulang' => 'nullable|exists:maskapais,id_maskapai',
-            'harga_maskapai_domestik_pulang' => 'nullable|integer|min:0',
-            'id_maskapai_internasional_berangkat' => 'nullable|exists:maskapais,id_maskapai',
-            'harga_maskapai_internasional_berangkat' => 'nullable|integer|min:0',
-            'id_maskapai_internasional_pulang' => 'nullable|exists:maskapais,id_maskapai',
-            'harga_maskapai_internasional_pulang' => 'nullable|integer|min:0',
+            'id_maskapai_domestik_berangkat'          => 'nullable|exists:maskapais,id_maskapai',
+            'harga_maskapai_domestik_berangkat'       => 'nullable|integer|min:0',
+            'id_maskapai_domestik_pulang'             => 'nullable|exists:maskapais,id_maskapai',
+            'harga_maskapai_domestik_pulang'          => 'nullable|integer|min:0',
+            'id_maskapai_internasional_berangkat'     => 'nullable|exists:maskapais,id_maskapai',
+            'harga_maskapai_internasional_berangkat'  => 'nullable|integer|min:0',
+            'id_maskapai_internasional_pulang'        => 'nullable|exists:maskapais,id_maskapai',
+            'harga_maskapai_internasional_pulang'     => 'nullable|integer|min:0',
         ]);
 
         $departure = $this->service->updateMaskapai($id, $validated);
@@ -777,14 +816,14 @@ class DepartureController extends Controller
         $this->assertUnlocked($id);
 
         $validated = $request->validate([
-            'id_hotel_mekkah' => 'nullable|exists:hotels,id_hotel',
+            'id_hotel_mekkah'  => 'nullable|exists:hotels,id_hotel',
             'id_hotel_madinah' => 'nullable|exists:hotels,id_hotel',
             'id_hotel_transit' => 'nullable|exists:hotels,id_hotel',
-            'kamar_ids' => 'nullable|array',
-            'kamar_jumlah' => 'nullable|array',
-            'kamar_harga' => 'nullable|array',
-            'kamar_durasi' => 'nullable|array',
-            'kamar_catatan' => 'nullable|array',
+            'kamar_ids'        => 'nullable|array',
+            'kamar_jumlah'     => 'nullable|array',
+            'kamar_harga'      => 'nullable|array',
+            'kamar_durasi'     => 'nullable|array',
+            'kamar_catatan'    => 'nullable|array',
         ]);
 
         $departure = $this->service->updateHotel($id, $validated);
@@ -793,60 +832,100 @@ class DepartureController extends Controller
             ->with('success', 'Data hotel berhasil diperbarui!');
     }
 
-   public function updateJamaah(Request $request, $id)
-{
-    $this->assertUnlocked($id);
-
-    $validated = $request->validate([
-        'jamaah_ids' => 'required|array|min:1',
-        'jamaah_ids.*' => 'exists:jamaahs,id_jamaah',
-    ]);
-
-    try {
-        $this->service->updateJamaah($id, $validated);
-
-        return redirect()->route('transaksional.departure.show', $id)
-            ->with('success', 'Daftar jamaah berhasil diperbarui!');
-    } catch (\Exception $e) {
-        return redirect()->back()->with('error', $e->getMessage());
-    }
-}
-
-    public function updatePerlengkapan(Request $request, $id)
+    public function updateJamaah(Request $request, $id)
     {
         $this->assertUnlocked($id);
 
         $validated = $request->validate([
-            'id_perlengkapan' => 'required|array|min:1',
-            'id_perlengkapan.*' => 'exists:perlengkaps,id_perlengkapan',
-            'jumlah_per_jamaah' => 'nullable|integer|min:1',
-            'keterangan' => 'nullable|string',
+            'jamaah_ids'   => 'required|array|min:1',
+            'jamaah_ids.*' => 'exists:jamaahs,id_jamaah',
         ]);
 
         try {
-            $result = $this->service->addMultiplePerlengkapanToDeparture($id, $validated['id_perlengkapan'], [
-                'jumlah_per_jamaah' => $validated['jumlah_per_jamaah'] ?? 1,
-                'keterangan' => $validated['keterangan'] ?? null,
-            ]);
+            $this->service->updateJamaah($id, $validated);
 
             return redirect()->route('transaksional.departure.show', $id)
-                ->with('success', $result['count'] . ' perlengkapan berhasil ditambahkan ke departure!');
+                ->with('success', 'Daftar jamaah berhasil diperbarui!');
         } catch (\Exception $e) {
-            return redirect()->back()
-                ->with('error', $e->getMessage());
+            return redirect()->back()->with('error', $e->getMessage());
         }
     }
 
+    // ================================================================
+    // PERLENGKAPAN — CRUD & STATUS
+    // ================================================================
+
+    /**
+     * ✅ TAMBAH perlengkapan ke departure.
+     * FIX: validasi nama tabel 'perlengkapan' (bukan 'perlengkapans'/'perlengkaps').
+     */
+  public function updatePerlengkapan(Request $request, $id)
+{
+    $this->assertUnlocked($id);
+
+    try {
+        $validated = $request->validate([
+            'id_perlengkapan'   => 'required|array|min:1',
+            'id_perlengkapan.*' => 'exists:perlengkapans,id_perlengkapan', // ✅ FIX
+            'jumlah_per_jamaah' => 'nullable|integer|min:1',
+            'keterangan'        => 'nullable|string',
+        ], [
+            'id_perlengkapan.required'  => 'Pilih minimal satu perlengkapan.',
+            'id_perlengkapan.*.exists'  => 'Perlengkapan tidak ditemukan di master.',
+            'jumlah_per_jamaah.min'     => 'Jumlah per jamaah minimal 1.',
+        ]);
+    } catch (ValidationException $e) {
+        return $this->respondError($request, 'Validasi gagal.', $e->errors());
+    }
+
+    try {
+        $result = $this->service->addMultiplePerlengkapanToDeparture($id, $validated['id_perlengkapan'], [
+            'jumlah_per_jamaah' => $validated['jumlah_per_jamaah'] ?? 1,
+            'keterangan'        => $validated['keterangan'] ?? null,
+        ]);
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'message' => $result['count'] . ' perlengkapan berhasil ditambahkan ke departure!',
+                'count'   => $result['count'],
+            ]);
+        }
+
+        return redirect()->route('transaksional.departure.show', $id)
+            ->with('success', $result['count'] . ' perlengkapan berhasil ditambahkan ke departure!');
+
+    } catch (\Throwable $e) {
+        Log::error('[updatePerlengkapan] ' . $e->getMessage(), [
+            'departure_id' => $id,
+            'trace'        => $e->getTraceAsString(),
+        ]);
+
+        return $this->respondError($request, 'Gagal menambahkan perlengkapan: ' . $e->getMessage());
+    }
+}
+
+    /**
+     * ✅ HAPUS perlengkapan dari departure
+     */
     public function removePerlengkapan($departureId, $departurePerlengkapanId)
     {
         $this->assertUnlocked($departureId);
 
-        $this->service->removePerlengkapanFromDeparture($departureId, $departurePerlengkapanId);
+        try {
+            $this->service->removePerlengkapanFromDeparture($departureId, $departurePerlengkapanId);
 
-        return redirect()->route('transaksional.departure.show', $departureId)
-            ->with('success', 'Perlengkapan berhasil dihapus dari departure!');
+            return redirect()->route('transaksional.departure.show', $departureId)
+                ->with('success', 'Perlengkapan berhasil dihapus dari departure!');
+        } catch (\Exception $e) {
+            return redirect()->back()
+                ->with('error', 'Gagal menghapus perlengkapan: ' . $e->getMessage());
+        }
     }
 
+    /**
+     * ✅ Toggle aktif/nonaktif perlengkapan
+     */
     public function togglePerlengkapan($departureId, $departurePerlengkapanId)
     {
         $this->assertUnlocked($departureId);
@@ -858,6 +937,9 @@ class DepartureController extends Controller
             ->with('success', "Perlengkapan berhasil {$status}!");
     }
 
+    /**
+     * ✅ Update status terima per jamaah (non-AJAX)
+     */
     public function updatePerlengkapanStatusJamaah(Request $request, $departurePerlengkapanId, $jamaahId)
     {
         $dp = DeparturePerlengkapan::find($departurePerlengkapanId);
@@ -877,6 +959,9 @@ class DepartureController extends Controller
             ->with('success', 'Status penerimaan perlengkapan berhasil diperbarui!');
     }
 
+    /**
+     * ✅ Update status terima per jamaah (AJAX)
+     */
     public function updatePerlengkapanStatusJamaahAjax(Request $request, $departurePerlengkapanId, $jamaahId)
     {
         $dp = DeparturePerlengkapan::find($departurePerlengkapanId);
@@ -903,13 +988,16 @@ class DepartureController extends Controller
         }
     }
 
+    /**
+     * ✅ Bulk update status jamaah
+     */
     public function bulkUpdatePerlengkapanStatusJamaah(Request $request, $departureId, $departurePerlengkapanId)
     {
         $this->assertUnlocked($departureId);
 
         $validated = $request->validate([
-            'jamaah_ids' => 'required|array|min:1',
-            'jamaah_ids.*' => 'exists:jamaahs,id_jamaah',
+            'jamaah_ids'    => 'required|array|min:1',
+            'jamaah_ids.*'  => 'exists:jamaahs,id_jamaah',
             'status_terima' => 'required|in:Belum Diterima,Sudah Diterima',
         ]);
 
@@ -933,17 +1021,21 @@ class DepartureController extends Controller
         }
     }
 
+    // ================================================================
+    // JENIS TRANSAKSI
+    // ================================================================
+
     public function updateJenisTransaksi(Request $request, $id)
     {
         $this->assertUnlocked($id);
 
         $validated = $request->validate([
-            'id_jenis_transaksi' => 'required|array|min:1',
+            'id_jenis_transaksi'   => 'required|array|min:1',
             'id_jenis_transaksi.*' => 'exists:jenis_transaksis,id_jenis',
-            'harga_total' => 'nullable|array',
-            'harga_total.*' => 'nullable|numeric|min:0',
-            'catatan' => 'nullable|array',
-            'catatan.*' => 'nullable|string',
+            'harga_total'          => 'nullable|array',
+            'harga_total.*'        => 'nullable|numeric|min:0',
+            'catatan'              => 'nullable|array',
+            'catatan.*'            => 'nullable|string',
         ]);
 
         try {
@@ -951,8 +1043,8 @@ class DepartureController extends Controller
             foreach ($validated['id_jenis_transaksi'] as $jenisTransaksiId) {
                 $jenisTransaksiData[] = [
                     'id_jenis_transaksi' => $jenisTransaksiId,
-                    'harga_total' => $validated['harga_total'][$jenisTransaksiId] ?? 0,
-                    'catatan' => $validated['catatan'][$jenisTransaksiId] ?? null,
+                    'harga_total'        => $validated['harga_total'][$jenisTransaksiId] ?? 0,
+                    'catatan'            => $validated['catatan'][$jenisTransaksiId] ?? null,
                 ];
             }
 
@@ -1040,8 +1132,8 @@ class DepartureController extends Controller
         $this->assertUnlocked($departureId);
 
         $validated = $request->validate([
-            'jamaah_ids' => 'required|array|min:1',
-            'jamaah_ids.*' => 'exists:jamaahs,id_jamaah',
+            'jamaah_ids'    => 'required|array|min:1',
+            'jamaah_ids.*'  => 'exists:jamaahs,id_jamaah',
             'status_terima' => 'required|in:Belum Diterima,Sudah Diterima',
         ]);
 
@@ -1065,6 +1157,10 @@ class DepartureController extends Controller
         }
     }
 
+    // ================================================================
+    // CATATAN, JAMAAH, STATUS
+    // ================================================================
+
     public function updateCatatan(Request $request, $id)
     {
         $this->assertUnlocked($id);
@@ -1085,7 +1181,7 @@ class DepartureController extends Controller
 
         $validated = $request->validate([
             'id_jamaah' => 'required|exists:jamaahs,id_jamaah',
-            'catatan' => 'nullable|string',
+            'catatan'   => 'nullable|string',
         ]);
 
         try {
@@ -1141,25 +1237,29 @@ class DepartureController extends Controller
             ->with('success', 'Semua perhitungan keuangan berhasil diperbarui! (Data yang sudah SELESAI tidak dihitung ulang)');
     }
 
+    // ================================================================
+    // PAKET TOUR HOTEL
+    // ================================================================
+
     public function updatePaketTourHotel(Request $request, $id)
     {
         $this->assertUnlocked($id);
 
         $validated = $request->validate([
-            'id_paket_tour' => 'required|exists:paket_tours,id_paket_tour',
-            'paket_tour_hotels' => 'nullable|array',
-            'paket_tour_hotels.*.id_hotel' => 'nullable|exists:hotels,id_hotel',
-            'paket_tour_hotels.*.tipe_kamar_ids' => 'nullable|array',
-            'paket_tour_hotels.*.tipe_kamar_ids.*' => 'nullable|exists:kamars,id_kamar',
-            'paket_tour_hotels.*.kamar_jumlah' => 'nullable|array',
-            'paket_tour_hotels.*.kamar_harga' => 'nullable|array',
-            'paket_tour_hotels.*.kamar_durasi' => 'nullable|array',
-            'paket_tour_hotels.*.kamar_catatan' => 'nullable|array',
-            'paket_tour_hotels.*.harga_per_malam' => 'nullable|integer|min:0',
-            'paket_tour_hotels.*.durasi_menginap' => 'nullable|integer|min:1',
-            'paket_tour_hotels.*.jumlah_kamar' => 'nullable|integer|min:1',
-            'paket_tour_hotels.*.tipe_kamar' => 'nullable|string|max:100',
-            'paket_tour_hotels.*.catatan' => 'nullable|string',
+            'id_paket_tour'                                => 'required|exists:paket_tours,id_paket_tour',
+            'paket_tour_hotels'                            => 'nullable|array',
+            'paket_tour_hotels.*.id_hotel'                 => 'nullable|exists:hotels,id_hotel',
+            'paket_tour_hotels.*.tipe_kamar_ids'           => 'nullable|array',
+            'paket_tour_hotels.*.tipe_kamar_ids.*'         => 'nullable|exists:kamars,id_kamar',
+            'paket_tour_hotels.*.kamar_jumlah'             => 'nullable|array',
+            'paket_tour_hotels.*.kamar_harga'              => 'nullable|array',
+            'paket_tour_hotels.*.kamar_durasi'             => 'nullable|array',
+            'paket_tour_hotels.*.kamar_catatan'            => 'nullable|array',
+            'paket_tour_hotels.*.harga_per_malam'          => 'nullable|integer|min:0',
+            'paket_tour_hotels.*.durasi_menginap'          => 'nullable|integer|min:1',
+            'paket_tour_hotels.*.jumlah_kamar'             => 'nullable|integer|min:1',
+            'paket_tour_hotels.*.tipe_kamar'               => 'nullable|string|max:100',
+            'paket_tour_hotels.*.catatan'                  => 'nullable|string',
         ]);
 
         $departure = $this->service->updatePaketTourHotel($id, $validated);
@@ -1173,6 +1273,10 @@ class DepartureController extends Controller
         $hotels = $this->service->getPaketTourHotelsByDeparture($id);
         return response()->json($hotels);
     }
+
+    // ================================================================
+    // PRINT MANIFEST & EXPORT
+    // ================================================================
 
     public function printManifest($id)
     {
@@ -1203,19 +1307,32 @@ class DepartureController extends Controller
         $pdf->setPaper('A4', 'landscape');
 
         $pdf->setOptions([
-            'defaultFont' => 'sans-serif',
+            'defaultFont'          => 'sans-serif',
             'isHtml5ParserEnabled' => true,
-            'isRemoteEnabled' => false,
-            'isPhpEnabled' => false,
-            'chroot' => public_path(),
+            'isRemoteEnabled'      => false,
+            'isPhpEnabled'         => false,
+            'chroot'               => public_path(),
         ]);
 
         return $pdf->download('Manifest_' . $departure->kode_keberangkatan . '_' . date('Ymd_His') . '.pdf');
     }
 
-    // ==========================================
+    public function exportExcelSikopat($id)
+    {
+        $departure = $this->service->getById($id);
+
+        if (!$departure) {
+            return redirect()->back()->with('error', 'Departure tidak ditemukan.');
+        }
+
+        $fileName = 'SIKOPAT_' . $departure->kode_keberangkatan . '_' . date('Ymd_His') . '.xlsx';
+
+        return Excel::download(new ManifestSikopatExport($departure), $fileName);
+    }
+
+    // ================================================================
     // PEMBAYARAN TAK TERDUGA
-    // ==========================================
+    // ================================================================
 
     public function storePembayaranTakTerduga(Request $request, $id)
     {
@@ -1225,9 +1342,9 @@ class DepartureController extends Controller
         $request->merge(['total_pembayaran' => (int) $jumlahRaw]);
 
         $validated = $request->validate([
-            'nama_pembayaran' => 'required|string|max:150',
-            'total_pembayaran' => 'required|integer|min:1',
-            'keterangan' => 'nullable|string',
+            'nama_pembayaran'   => 'required|string|max:150',
+            'total_pembayaran'  => 'required|integer|min:1',
+            'keterangan'        => 'nullable|string',
         ]);
 
         try {
@@ -1249,9 +1366,9 @@ class DepartureController extends Controller
         $request->merge(['total_pembayaran' => (int) $jumlahRaw]);
 
         $validated = $request->validate([
-            'nama_pembayaran' => 'required|string|max:150',
-            'total_pembayaran' => 'required|integer|min:1',
-            'keterangan' => 'nullable|string',
+            'nama_pembayaran'   => 'required|string|max:150',
+            'total_pembayaran'  => 'required|integer|min:1',
+            'keterangan'        => 'nullable|string',
         ]);
 
         try {
@@ -1280,36 +1397,22 @@ class DepartureController extends Controller
         }
     }
 
+    // ================================================================
+    // SYNC JAMAAH CANDIDATES
+    // ================================================================
+
     public function syncJamaahCandidates($id)
-{
-    try {
-        $result = $this->service->getSyncCandidates($id);
-
-        return response()->json([
-            'success'  => true,
-            'eligible' => $result['eligible'],
-            'excluded' => $result['excluded'],
-        ]);
-    } catch (\Exception $e) {
-        return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
-    }
-}
-
-        /**
-     * Export manifest Excel SIKOPAT (data lengkap jamaah)
-     * Kolom tambahan: alamat, provinsi, kota/kabupaten, kecamatan,
-     * kelurahan, pekerjaan, hubungan keluarga
-     */
-    public function exportExcelSikopat($id)
     {
-        $departure = $this->service->getById($id);
+        try {
+            $result = $this->service->getSyncCandidates($id);
 
-        if (!$departure) {
-            return redirect()->back()->with('error', 'Departure tidak ditemukan.');
+            return response()->json([
+                'success'  => true,
+                'eligible' => $result['eligible'],
+                'excluded' => $result['excluded'],
+            ]);
+        } catch (\Exception $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
         }
-
-        $fileName = 'SIKOPAT_' . $departure->kode_keberangkatan . '_' . date('Ymd_His') . '.xlsx';
-
-        return Excel::download(new ManifestSikopatExport($departure), $fileName);
     }
 }

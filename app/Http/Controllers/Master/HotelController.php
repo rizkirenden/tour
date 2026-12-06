@@ -18,14 +18,24 @@ class HotelController extends Controller
 
     public function index(Request $request)
     {
-        $filters = $request->only(['search']);
+        // 1. Whitelist filter
+        $filters = $request->only(['search', 'kategori_lokasi']);
         $data = $this->service->getAll($filters);
 
+        // 2. Opsi dropdown kategori lokasi
+        $kategoriLokasiList = [
+            ''         => 'Semua Lokasi',
+            'mekah'    => 'Mekah',
+            'madinah'  => 'Madinah',
+            'transit'  => 'Transit',
+        ];
+
+        // 3. Handle AJAX (partial table)
         if ($request->ajax()) {
-            return view('hotels.table', compact('data'));
+            return view('hotels.table', compact('data', 'kategoriLokasiList'));
         }
 
-        return view('hotels.index', compact('data'));
+        return view('hotels.index', compact('data', 'kategoriLokasiList'));
     }
 
     public function create()
