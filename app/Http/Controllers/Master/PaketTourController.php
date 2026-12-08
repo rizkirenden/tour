@@ -18,14 +18,19 @@ class PaketTourController extends Controller
 
     public function index(Request $request)
     {
-        $filters = $request->only(['search']);
+        // 1. Whitelist filter
+        $filters = $request->only(['search', 'negara', 'durasi']);
         $data = $this->service->getAll($filters);
 
+        // 2. Opsi dropdown negara (distinct dari DB)
+        $negaraList = $this->service->getNegaraList();
+
+        // 3. Handle AJAX (partial table)
         if ($request->ajax()) {
-            return view('paket-tours.table', compact('data'));
+            return view('paket-tours.table', compact('data', 'negaraList'));
         }
 
-        return view('paket-tours.index', compact('data'));
+        return view('paket-tours.index', compact('data', 'negaraList'));
     }
 
     public function create()

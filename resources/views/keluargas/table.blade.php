@@ -106,8 +106,22 @@
                                 <i class="fas fa-users text-gray-300 text-3xl"></i>
                             </div>
                             <p class="text-gray-500 font-medium">Belum ada data keluarga / kelompok</p>
-                            <p class="text-gray-400 text-sm mt-1">Klik tombol "Tambah Keluarga / Kelompok" untuk
-                                menambahkan</p>
+                            <p class="text-gray-400 text-sm mt-1">
+                                @if (request()->hasAny([
+                                        'search',
+                                        'status_pembayaran',
+                                        'produk_paket',
+                                        'agent',
+                                        'bulan_keberangkatan',
+                                        'tahun_keberangkatan',
+                                        'jumlah_jamaah',
+                                        'has_kelebihan',
+                                    ]))
+                                    Tidak ada hasil untuk filter yang dipilih
+                                @else
+                                    Klik tombol "Tambah Keluarga / Kelompok" untuk menambahkan
+                                @endif
+                            </p>
                         </div>
                     </td>
                 </tr>

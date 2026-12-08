@@ -32,17 +32,27 @@ class JamaahController extends Controller
         $this->service = $service;
     }
 
-    public function index(Request $request)
-    {
-        $filters = $request->only(['search', 'status_pembayaran', 'jenis_kelamin', 'sumber_data', 'status_kawin', 'has_kelebihan']);
-        $data = $this->service->getAll($filters);
+   public function index(Request $request)
+{
+    // 1. Whitelist filter
+    $filters = $request->only([
+        'search', 'status_pembayaran', 'jenis_kelamin', 'status_kawin',
+        'sumber_data', 'status_passport', 'status_dokumen',
+        'has_kelebihan', 'produk_paket', 'agent_name',
+        'bulan_keberangkatan', 'tahun_keberangkatan',
+    ]);
+    $data = $this->service->getAll($filters);
 
-        if ($request->ajax()) {
-            return view('jamaahs.table', compact('data'));
-        }
+    // 2. Opsi dropdown
+    $filterOptions = $this->service->getFilterOptions();
 
-        return view('jamaahs.index', compact('data'));
+    // 3. Handle AJAX (partial table)
+    if ($request->ajax()) {
+        return view('jamaahs.table', compact('data', 'filterOptions'));
     }
+
+    return view('jamaahs.index', compact('data', 'filterOptions'));
+}
 
     public function create()
     {

@@ -12,32 +12,58 @@ use Illuminate\Support\Facades\Storage;
 
 class ProdukPaketService
 {
-    public function getAll(array $filters = [])
-    {
-        $query = ProdukPaket::with('paketTour', 'hargaBulanan', 'keberangkatan');
+  public function getAll(array $filters = [])
+{
+    $query = ProdukPaket::with('paketTour', 'hargaBulanan', 'keberangkatan');
 
-        if (!empty($filters['search'])) {
-            $search = $filters['search'];
-            $query->where(function ($q) use ($search) {
-                $q->where('nama_produk', 'like', "%{$search}%")
-                  ->orWhere('kategori', 'like', "%{$search}%");
-            });
-        }
-
-        if (!empty($filters['bulan_keberangkatan'])) {
-            $query->whereHas('keberangkatan', function ($q) use ($filters) {
-                $q->where('bulan', $filters['bulan_keberangkatan']);
-            });
-        }
-
-        if (!empty($filters['tahun_keberangkatan'])) {
-            $query->whereHas('keberangkatan', function ($q) use ($filters) {
-                $q->where('tahun', $filters['tahun_keberangkatan']);
-            });
-        }
-
-        return $query->orderBy('created_at', 'desc')->paginate(10);
+    // Filter kategori (exact match)
+    if (!empty($filters['kategori'])) {
+        $query->where('kategori', $filters['kategori']);
     }
+
+    // Filter include_tur (boolean)
+    if (isset($filters['include_tur']) && $filters['include_tur'] !== '') {
+        $query->where('include_tur', (bool) $filters['include_tur']);
+    }
+
+    // Filter search (LIKE multi-kolom)
+    if (!empty($filters['search'])) {
+        $search = $filters['search'];
+        $query->where(function ($q) use ($search) {
+            $q->where('nama_produk', 'like', "%{$search}%")
+              ->orWhere('kategori', 'like', "%{$search}%");
+        });
+    }
+
+    // Filter bulan keberangkatan (via relasi whereHas)
+    if (!empty($filters['bulan_keberangkatan'])) {
+        $query->whereHas('keberangkatan', function ($q) use ($filters) {
+            $q->where('bulan', $filters['bulan_keberangkatan']);
+        });
+    }
+
+    // Filter tahun keberangkatan (via relasi whereHas)
+    if (!empty($filters['tahun_keberangkatan'])) {
+        $query->whereHas('keberangkatan', function ($q) use ($filters) {
+            $q->where('tahun', $filters['tahun_keberangkatan']);
+        });
+    }
+
+    return $query->orderBy('created_at', 'desc')->paginate(10);
+}
+
+/**
+ * Ambil daftar kategori unik (untuk dropdown filter)
+ */
+public function getKategoriList()
+{
+    return ProdukPaket::query()
+        ->whereNotNull('kategori')
+        ->where('kategori', '!=', '')
+        ->distinct()
+        ->orderBy('kategori', 'asc')
+        ->pluck('kategori');
+}
 
     public function getById($id)
     {

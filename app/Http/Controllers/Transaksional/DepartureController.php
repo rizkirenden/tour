@@ -93,17 +93,27 @@ class DepartureController extends Controller
     // CRUD DEPARTURE
     // ================================================================
 
-    public function index(Request $request)
-    {
-        $filters = $request->only(['search', 'status']);
-        $data = $this->service->getAll($filters);
+   public function index(Request $request)
+{
+    // 1. Whitelist filter
+    $filters = $request->only([
+        'search', 'status', 'produk_paket',
+        'bulan_keberangkatan', 'tahun_keberangkatan',
+        'status_perjalanan', 'status_kuota', 'jumlah_jamaah',
+    ]);
+    $data = $this->service->getAll($filters);
 
-        if ($request->ajax()) {
-            return view('departures.table', compact('data'));
-        }
+    // 2. Opsi dropdown
+    $statusOptions     = $this->service->getStatusOptions();
+    $filterOptions     = $this->service->getFilterOptions();
 
-        return view('departures.index', compact('data'));
+    // 3. Handle AJAX (partial table)
+    if ($request->ajax()) {
+        return view('departures.table', compact('data', 'statusOptions', 'filterOptions'));
     }
+
+    return view('departures.index', compact('data', 'statusOptions', 'filterOptions'));
+}
 
     public function create()
     {

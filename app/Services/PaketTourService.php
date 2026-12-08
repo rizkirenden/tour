@@ -12,15 +12,52 @@ class PaketTourService
     {
         $query = PaketTour::query();
 
+        // Filter negara (exact match)
+        if (!empty($filters['negara'])) {
+            $query->where('negara', $filters['negara']);
+        }
+
+        // Filter durasi (exact match)
+        if (!empty($filters['durasi'])) {
+            $query->where('durasi_hari', $filters['durasi']);
+        }
+
+        // Filter search (LIKE multi-kolom)
         if (!empty($filters['search'])) {
             $search = $filters['search'];
-            $query->where(function($q) use ($search) {
+            $query->where(function ($q) use ($search) {
                 $q->where('kota_tujuan', 'like', "%{$search}%")
-                  ->orWhere('negara', 'like', "%{$search}%");
+                  ->orWhere('negara', 'like', "%{$search}%")
+                  ->orWhere('deskripsi', 'like', "%{$search}%");
             });
         }
 
         return $query->with('hotels')->orderBy('created_at', 'desc')->paginate(10);
+    }
+
+    /**
+     * Ambil daftar negara unik (untuk dropdown filter)
+     */
+    public function getNegaraList()
+    {
+        return PaketTour::query()
+            ->whereNotNull('negara')
+            ->where('negara', '!=', '')
+            ->distinct()
+            ->orderBy('negara', 'asc')
+            ->pluck('negara');
+    }
+
+    /**
+     * Ambil daftar durasi unik (untuk dropdown filter)
+     */
+    public function getDurasiList()
+    {
+        return PaketTour::query()
+            ->whereNotNull('durasi_hari')
+            ->distinct()
+            ->orderBy('durasi_hari', 'asc')
+            ->pluck('durasi_hari');
     }
 
     public function getById($id)
@@ -30,7 +67,7 @@ class PaketTourService
 
     public function getByIdWithHotels($id)
     {
-        return PaketTour::with(['hotels' => function($query) {
+        return PaketTour::with(['hotels' => function ($query) {
             $query->orderBy('hotel_paket_tour.urutan');
         }])->findOrFail($id);
     }

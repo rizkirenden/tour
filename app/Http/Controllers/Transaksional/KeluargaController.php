@@ -31,16 +31,26 @@ class KeluargaController extends Controller
         $this->service = $service;
     }
 
-    public function index(Request $request)
-    {
-        $filters = $request->only(['search', 'status_pembayaran', 'produk_paket']);
-        $data = $this->service->getAll($filters);
+   public function index(Request $request)
+{
+    // 1. Whitelist filter
+    $filters = $request->only([
+        'search', 'status_pembayaran', 'produk_paket', 'agent',
+        'bulan_keberangkatan', 'tahun_keberangkatan',
+        'jumlah_jamaah', 'has_kelebihan',
+    ]);
+    $data = $this->service->getAll($filters);
 
-        if ($request->ajax()) {
-            return view('keluargas.table', compact('data'));
-        }
-        return view('keluargas.index', compact('data'));
+    // 2. Opsi dropdown
+    $filterOptions = $this->service->getFilterOptions();
+
+    // 3. Handle AJAX (partial table)
+    if ($request->ajax()) {
+        return view('keluargas.table', compact('data', 'filterOptions'));
     }
+
+    return view('keluargas.index', compact('data', 'filterOptions'));
+}
 
     // ==========================================
     // HELPER FORM (dipakai create & edit)

@@ -189,7 +189,26 @@
                                 <i class="fas fa-users text-gray-300 text-3xl"></i>
                             </div>
                             <p class="text-gray-500 font-medium">Belum ada data jamaah</p>
-                            <p class="text-gray-400 text-sm mt-1">Klik tombol "Tambah Jamaah" untuk menambahkan</p>
+                            <p class="text-gray-400 text-sm mt-1">
+                                @if (request()->hasAny([
+                                        'search',
+                                        'status_pembayaran',
+                                        'jenis_kelamin',
+                                        'status_kawin',
+                                        'sumber_data',
+                                        'status_passport',
+                                        'status_dokumen',
+                                        'has_kelebihan',
+                                        'produk_paket',
+                                        'agent_name',
+                                        'bulan_keberangkatan',
+                                        'tahun_keberangkatan',
+                                    ]))
+                                    Tidak ada hasil untuk filter yang dipilih
+                                @else
+                                    Klik tombol "Tambah Jamaah" untuk menambahkan
+                                @endif
+                            </p>
                         </div>
                     </td>
                 </tr>

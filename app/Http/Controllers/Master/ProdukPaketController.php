@@ -126,17 +126,29 @@ class ProdukPaketController extends Controller
     // CRUD PRODUK
     // ============================================
 
-    public function index(Request $request)
-    {
-        $filters = $request->only(['search', 'bulan_keberangkatan', 'tahun_keberangkatan']);
-        $data = $this->service->getAll($filters);
+  public function index(Request $request)
+{
+    // 1. Whitelist filter
+    $filters = $request->only(['search', 'kategori', 'bulan_keberangkatan', 'tahun_keberangkatan', 'include_tur']);
+    $data = $this->service->getAll($filters);
 
-        if ($request->ajax()) {
-            return view('produk-pakets.table', compact('data'));
-        }
+    // 2. Opsi dropdown kategori
+    $kategoriList = $this->service->getKategoriList();
 
-        return view('produk-pakets.index', compact('data'));
+    // 3. Opsi dropdown include_tur
+    $includeTurList = [
+        ''  => 'Semua Tipe',
+        '1' => 'Dengan Tur',
+        '0' => 'Tanpa Tur',
+    ];
+
+    // 4. Handle AJAX (partial table)
+    if ($request->ajax()) {
+        return view('produk-pakets.table', compact('data', 'kategoriList', 'includeTurList'));
     }
+
+    return view('produk-pakets.index', compact('data', 'kategoriList', 'includeTurList'));
+}
 
     public function create()
     {

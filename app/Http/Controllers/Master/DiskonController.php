@@ -17,14 +17,32 @@ class DiskonController extends Controller
 
     public function index(Request $request)
     {
-        $filters = $request->only(['search']);
+        // 1. Whitelist filter
+        $filters = $request->only(['search', 'status_kuota', 'produk', 'pernah_reset']);
         $data = $this->service->getAll($filters);
 
+        // 2. Opsi dropdown
+        $produkOptions = $this->service->getProdukOptions();
+
+        $statusKuotaList = [
+            ''          => 'Semua Status',
+            'tersedia'  => 'Tersedia',
+            'habis'     => 'Habis',
+            'unlimited' => 'Unlimited',
+        ];
+
+        $pernahResetList = [
+            ''     => 'Semua',
+            '0'    => 'Belum Pernah Reset',
+            '1'    => 'Sudah Pernah Reset',
+        ];
+
+        // 3. Handle AJAX (partial table)
         if ($request->ajax()) {
-            return view('diskons.table', compact('data'));
+            return view('diskons.table', compact('data', 'produkOptions', 'statusKuotaList', 'pernahResetList'));
         }
 
-        return view('diskons.index', compact('data'));
+        return view('diskons.index', compact('data', 'produkOptions', 'statusKuotaList', 'pernahResetList'));
     }
 
     public function create()
@@ -90,9 +108,6 @@ class DiskonController extends Controller
             ->with('success', "Diskon '{$nama}' berhasil dihapus!");
     }
 
-    /**
-     * Reset kuota diskon
-     */
     public function resetDiskon(Request $request, $id)
     {
         $validated = $request->validate([
@@ -106,9 +121,6 @@ class DiskonController extends Controller
             ->with('success', "Diskon '{$diskon->nama_diskon}' berhasil direset! Kuota baru: " . ($diskon->kuota ?? 'Unlimited'));
     }
 
-    /**
-     * Tampilkan riwayat reset diskon
-     */
     public function riwayat($id)
     {
         $diskon = $this->service->getById($id);

@@ -140,7 +140,21 @@
                                 <i class="fas fa-calendar-times text-gray-300 text-3xl"></i>
                             </div>
                             <p class="text-gray-500 font-medium">Belum ada data keberangkatan</p>
-                            <p class="text-gray-400 text-sm mt-1">Klik tombol "Tambah Keberangkatan" untuk menambahkan
+                            <p class="text-gray-400 text-sm mt-1">
+                                @if (request()->hasAny([
+                                        'search',
+                                        'status',
+                                        'produk_paket',
+                                        'bulan_keberangkatan',
+                                        'tahun_keberangkatan',
+                                        'status_perjalanan',
+                                        'status_kuota',
+                                        'jumlah_jamaah',
+                                    ]))
+                                    Tidak ada hasil untuk filter yang dipilih
+                                @else
+                                    Klik tombol "Tambah Keberangkatan" untuk menambahkan
+                                @endif
                             </p>
                         </div>
                     </td>

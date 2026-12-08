@@ -22,52 +22,198 @@ class JamaahService
     // ==========================================
     // READ
     // ==========================================
-    public function getAll(array $filters = [])
-    {
-        $query = Jamaah::with([
-            'diskon',
-            'keluarga',
-            'keberangkatan',
-            'upgradeHotels.hotel',
-            'upgradeHotels.kamar',
-        ]);
+  public function getAll(array $filters = [])
+{
+    $query = Jamaah::with([
+        'diskon',
+        'keluarga',
+        'keberangkatan',
+        'upgradeHotels.hotel',
+        'upgradeHotels.kamar',
+    ]);
 
-        if (!empty($filters['search'])) {
-            $search = $filters['search'];
-            $query->where(function ($q) use ($search) {
-                $q->where('nama_lengkap', 'like', "%{$search}%")
-                    ->orWhere('nomor_paspor', 'like', "%{$search}%")
-                    ->orWhere('id_keberangkatan', 'like', "%{$search}%")
-                    ->orWhere('produk_paket', 'like', "%{$search}%")
-                    ->orWhere('nik', 'like', "%{$search}%")
-                    ->orWhere('agent_name', 'like', "%{$search}%")
-                    ->orWhere('provinsi', 'like', "%{$search}%")
-                    ->orWhere('kota_kabupaten', 'like', "%{$search}%");
+    // Filter search (LIKE multi-kolom)
+    if (!empty($filters['search'])) {
+        $search = $filters['search'];
+        $query->where(function ($q) use ($search) {
+            $q->where('nama_lengkap', 'like', "%{$search}%")
+              ->orWhere('nomor_paspor', 'like', "%{$search}%")
+              ->orWhere('id_keberangkatan', 'like', "%{$search}%")
+              ->orWhere('produk_paket', 'like', "%{$search}%")
+              ->orWhere('nik', 'like', "%{$search}%")
+              ->orWhere('agent_name', 'like', "%{$search}%")
+              ->orWhere('provinsi', 'like', "%{$search}%")
+              ->orWhere('kota_kabupaten', 'like', "%{$search}%");
+        });
+    }
+
+    // Filter exact match
+    if (!empty($filters['status_pembayaran'])) {
+        $query->where('status_pembayaran', $filters['status_pembayaran']);
+    }
+    if (!empty($filters['jenis_kelamin'])) {
+        $query->where('jenis_kelamin', $filters['jenis_kelamin']);
+    }
+    if (!empty($filters['status_kawin'])) {
+        $query->where('status_kawin', $filters['status_kawin']);
+    }
+    if (!empty($filters['produk_paket'])) {
+        $query->where('produk_paket', $filters['produk_paket']);
+    }
+    if (!empty($filters['agent_name'])) {
+        if ($filters['agent_name'] === '__none__') {
+            $query->whereNull('agent_name');
+        } else {
+            $query->where('agent_name', $filters['agent_name']);
+        }
+    }
+
+    // Filter sumber data
+    if (!empty($filters['sumber_data'])) {
+        if ($filters['sumber_data'] == 'keluarga') {
+            $query->whereNotNull('id_keluarga');
+        } elseif ($filters['sumber_data'] == 'jamaah') {
+            $query->whereNull('id_keluarga');
+        }
+    }
+
+    // Filter kelebihan bayar
+    if (!empty($filters['has_kelebihan'])) {
+        if ($filters['has_kelebihan'] === '1') {
+            $query->where('sisa_kelebihan_bayar', '>', 0);
+        } elseif ($filters['has_kelebihan'] === '0') {
+            $query->where(function ($q) {
+                $q->where('sisa_kelebihan_bayar', 0)
+                  ->orWhereNull('sisa_kelebihan_bayar');
             });
         }
-
-        if (!empty($filters['status_pembayaran'])) {
-            $query->where('status_pembayaran', $filters['status_pembayaran']);
-        }
-        if (!empty($filters['jenis_kelamin'])) {
-            $query->where('jenis_kelamin', $filters['jenis_kelamin']);
-        }
-        if (!empty($filters['status_kawin'])) {
-            $query->where('status_kawin', $filters['status_kawin']);
-        }
-        if (!empty($filters['sumber_data'])) {
-            if ($filters['sumber_data'] == 'keluarga') {
-                $query->whereNotNull('id_keluarga');
-            } elseif ($filters['sumber_data'] == 'jamaah') {
-                $query->whereNull('id_keluarga');
-            }
-        }
-        if (!empty($filters['has_kelebihan'])) {
-            $query->where('sisa_kelebihan_bayar', '>', 0);
-        }
-
-        return $query->orderBy('created_at', 'desc')->paginate(10);
     }
+
+    // Filter status passport (lengkap / belum lengkap)
+    if (!empty($filters['status_passport'])) {
+        $fields = ['nomor_paspor', 'paspor_expired', 'paspor_terbit', 'paspor_diterbitkan_di'];
+        if ($filters['status_passport'] === 'lengkap') {
+            foreach ($fields as $f) {
+                $query->whereNotNull($f)->where($f, '!=', '');
+            }
+        } else { // belum_lengkap
+            $query->where(function ($q) use ($fields) {
+                foreach ($fields as $f) {
+                    $q->orWhereNull($f)->orWhere($f, '');
+                }
+            });
+        }
+    }
+
+    // Filter status dokumen (lengkap / belum lengkap)
+    if (!empty($filters['status_dokumen'])) {
+        $fields = ['file_ktp_kk', 'file_vaksin', 'file_visa', 'file_paspor'];
+        if ($filters['status_dokumen'] === 'lengkap') {
+            foreach ($fields as $f) {
+                $query->whereNotNull($f)->where($f, '!=', '');
+            }
+        } else { // belum_lengkap
+            $query->where(function ($q) use ($fields) {
+                foreach ($fields as $f) {
+                    $q->orWhereNull($f)->orWhere($f, '');
+                }
+            });
+        }
+    }
+
+    // Filter bulan keberangkatan (via relasi pivot)
+    if (!empty($filters['bulan_keberangkatan'])) {
+        $query->whereHas('keberangkatan', function ($q) use ($filters) {
+            $q->where('jamaah_keberangkatans.bulan_keberangkatan', $filters['bulan_keberangkatan']);
+        });
+    }
+
+    // Filter tahun keberangkatan (via relasi pivot)
+    if (!empty($filters['tahun_keberangkatan'])) {
+        $query->whereHas('keberangkatan', function ($q) use ($filters) {
+            $q->where('jamaah_keberangkatans.tahun_keberangkatan', $filters['tahun_keberangkatan']);
+        });
+    }
+
+    return $query->orderBy('created_at', 'desc')->paginate(10);
+}
+
+public function getFilterOptions()
+{
+    return [
+        'statusPembayaranList' => [
+            ''           => 'Semua Status',
+            'Belum Bayar' => 'Belum Bayar',
+            'DP'          => 'DP',
+            'Setoran'     => 'Setoran',
+            'Lunas'       => 'Lunas',
+        ],
+        'jenisKelaminList' => [
+            ''  => 'Semua Gender',
+            'L' => 'Laki-laki',
+            'P' => 'Perempuan',
+        ],
+        'statusKawinList' => [
+            ''              => 'Semua Status Kawin',
+            'Belum Kawin'   => 'Belum Kawin',
+            'Kawin'         => 'Kawin',
+            'Cerai Hidup'   => 'Cerai Hidup',
+            'Cerai Mati'    => 'Cerai Mati',
+        ],
+        'sumberDataList' => [
+            ''         => 'Semua Sumber',
+            'keluarga' => 'Dari Keluarga',
+            'jamaah'   => 'Input Mandiri',
+        ],
+        'statusPassportList' => [
+            ''             => 'Semua Passport',
+            'lengkap'      => 'Lengkap',
+            'belum_lengkap' => 'Belum Lengkap',
+        ],
+        'statusDokumenList' => [
+            ''             => 'Semua Dokumen',
+            'lengkap'      => 'Lengkap',
+            'belum_lengkap' => 'Belum Lengkap',
+        ],
+        'hasKelebihanList' => [
+            ''  => 'Semua',
+            '1' => 'Ada Kelebihan',
+            '0' => 'Tidak Ada',
+        ],
+        'produkPaketList' => $this->getProdukPaketDistinct(),
+        'agentList'       => $this->getAgentDistinct(),
+    ];
+}
+
+private function getProdukPaketDistinct()
+{
+    $list = ['' => 'Semua Produk'];
+    $produks = Jamaah::query()
+        ->whereNotNull('produk_paket')
+        ->where('produk_paket', '!=', '')
+        ->distinct()
+        ->orderBy('produk_paket')
+        ->pluck('produk_paket');
+    foreach ($produks as $p) {
+        $list[$p] = $p;
+    }
+    return $list;
+}
+
+private function getAgentDistinct()
+{
+    $list = ['' => 'Semua Agent', '__none__' => 'Tanpa Agent'];
+    $agents = Jamaah::query()
+        ->whereNotNull('agent_name')
+        ->where('agent_name', '!=', '')
+        ->distinct()
+        ->orderBy('agent_name')
+        ->pluck('agent_name');
+    foreach ($agents as $a) {
+        $list[$a] = $a;
+    }
+    return $list;
+}
 
     public function getById($id)
     {

@@ -33,47 +33,59 @@
         </div>
 
         <div class="p-6">
-            <div class="flex gap-3 mb-4">
-                <div class="relative flex-1 max-w-xs">
-                    <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
-                    <input type="text" id="search" placeholder="Cari diskon..." value="{{ request('search') }}"
-                        class="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm">
-                </div>
-                <button onclick="applyFilter()"
-                    class="px-4 py-2 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 transition text-sm font-medium">
-                    <i class="fas fa-search mr-2"></i> Cari
-                </button>
-                <button onclick="resetFilter()"
-                    class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition text-sm font-medium">
-                    <i class="fas fa-undo mr-2"></i> Reset
-                </button>
+            {{-- Filter --}}
+            <div class="flex flex-wrap items-center gap-3 mb-4">
+                <form action="{{ route('master.diskon.index') }}" method="GET" class="flex flex-wrap items-center gap-3">
+                    <div class="relative">
+                        <input type="text" name="search" value="{{ request('search') }}"
+                            class="pl-10 pr-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm w-64"
+                            placeholder="Cari diskon...">
+                        <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                    </div>
+
+                    <select name="status_kuota"
+                        class="px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm">
+                        @foreach ($statusKuotaList as $key => $label)
+                            <option value="{{ $key }}" {{ request('status_kuota') == $key ? 'selected' : '' }}>
+                                {{ $label }}
+                            </option>
+                        @endforeach
+                    </select>
+
+                    <select name="produk"
+                        class="px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm">
+                        @foreach ($produkOptions as $key => $label)
+                            <option value="{{ $key }}" {{ request('produk') == $key ? 'selected' : '' }}>
+                                {{ $label }}
+                            </option>
+                        @endforeach
+                    </select>
+
+                    <select name="pernah_reset"
+                        class="px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm">
+                        @foreach ($pernahResetList as $key => $label)
+                            <option value="{{ $key }}"
+                                {{ request('pernah_reset') === (string) $key ? 'selected' : '' }}>
+                                {{ $label }}
+                            </option>
+                        @endforeach
+                    </select>
+
+                    <button type="submit"
+                        class="px-4 py-2 bg-yellow-500 text-white rounded-xl hover:bg-yellow-600 transition text-sm">
+                        <i class="fas fa-filter mr-2"></i> Filter
+                    </button>
+
+                    @if (request('search') || request('status_kuota') || request('produk') || request('pernah_reset') !== null)
+                        <a href="{{ route('master.diskon.index') }}" class="text-sm text-gray-500 hover:text-gray-700">
+                            <i class="fas fa-times mr-1"></i> Reset
+                        </a>
+                    @endif
+                </form>
             </div>
 
-            <div id="table-container">
-                @include('diskons.table')
-            </div>
+            {{-- Table --}}
+            @include('diskons.table')
         </div>
     </div>
 @endsection
-
-@push('scripts')
-    <script>
-        function applyFilter() {
-            const search = document.getElementById('search').value;
-            fetch(`{{ route('master.diskon.index') }}?search=${search}&ajax=true`)
-                .then(response => response.text())
-                .then(html => document.getElementById('table-container').innerHTML = html);
-        }
-
-        function resetFilter() {
-            document.getElementById('search').value = '';
-            applyFilter();
-        }
-
-        let timeout = null;
-        document.getElementById('search').addEventListener('keyup', function() {
-            clearTimeout(timeout);
-            timeout = setTimeout(applyFilter, 400);
-        });
-    </script>
-@endpush

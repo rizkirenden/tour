@@ -23,40 +23,130 @@ use Illuminate\Support\Facades\DB;
 
 class DepartureService
 {
-    public function getAll(array $filters = [])
-    {
-        $query = Departure::with([
-            'produk',
-            'statusKeberangkatan',
-            'maskapaiDomestikBerangkat',
-            'maskapaiDomestikPulang',
-            'maskapaiInternasionalBerangkat',
-            'maskapaiInternasionalPulang',
-            'hotelMekkah',
-            'hotelMadinah',
-            'hotelTransit',
-            'jamaahs',
-            'departurePerlengkapan.perlengkapan',
-            'departureJenisTransaksis.jenisTransaksi',
-            'departurePaketTourHotels.hotel',
-            'pembayaranTakTerduga',
-        ]);
+   public function getAll(array $filters = [])
+{
+    $query = Departure::with([
+        'produk', 'statusKeberangkatan',
+        'maskapaiDomestikBerangkat', 'maskapaiDomestikPulang',
+        'maskapaiInternasionalBerangkat', 'maskapaiInternasionalPulang',
+        'hotelMekkah', 'hotelMadinah', 'hotelTransit',
+        'jamaahs',
+        'departurePerlengkapan.perlengkapan',
+        'departureJenisTransaksis.jenisTransaksi',
+        'departurePaketTourHotels.hotel',
+        'pembayaranTakTerduga',
+    ]);
 
-        if (!empty($filters['search'])) {
-            $search = $filters['search'];
-            $query->where(function ($q) use ($search) {
-                $q->where('nama_keberangkatan', 'like', "%{$search}%")
-                    ->orWhere('kode_keberangkatan', 'like', "%{$search}%")
-                    ->orWhere('produk_paket', 'like', "%{$search}%");
+    // Filter search (LIKE multi-kolom)
+    if (!empty($filters['search'])) {
+        $search = $filters['search'];
+        $query->where(function ($q) use ($search) {
+            $q->where('nama_keberangkatan', 'like', "%{$search}%")
+              ->orWhere('kode_keberangkatan', 'like', "%{$search}%")
+              ->orWhere('produk_paket', 'like', "%{$search}%");
+        });
+    }
+
+    // Filter status keberangkatan
+    if (!empty($filters['status'])) {
+        $query->where('id_status', $filters['status']);
+    }
+
+    // Filter produk paket
+    if (!empty($filters['produk_paket'])) {
+        $query->where('produk_paket', $filters['produk_paket']);
+    }
+
+    // Filter bulan keberangkatan
+    if (!empty($filters['bulan_keberangkatan'])) {
+        $query->where('bulan_keberangkatan', $filters['bulan_keberangkatan']);
+    }
+
+    // Filter tahun keberangkatan
+    if (!empty($filters['tahun_keberangkatan'])) {
+        $query->where('tahun_keberangkatan', $filters['tahun_keberangkatan']);
+    }
+
+    // Filter status perjalanan (selesai / belum)
+    if (!empty($filters['status_perjalanan'])) {
+        if ($filters['status_perjalanan'] === 'selesai') {
+            $query->where('perjalanan_selesai', true);
+        } elseif ($filters['status_perjalanan'] === 'belum') {
+            $query->where(function ($q) {
+                $q->where('perjalanan_selesai', false)
+                  ->orWhereNull('perjalanan_selesai');
             });
         }
-
-        if (!empty($filters['status'])) {
-            $query->where('id_status', $filters['status']);
-        }
-
-        return $query->orderBy('tanggal_keberangkatan', 'desc')->paginate(10);
     }
+
+    // Filter status kuota
+    if (!empty($filters['status_kuota'])) {
+        if ($filters['status_kuota'] === 'tersedia') {
+            $query->whereColumn('jamaah_terdaftar', '<', 'kuota');
+        } elseif ($filters['status_kuota'] === 'penuh') {
+            $query->whereColumn('jamaah_terdaftar', '>=', 'kuota');
+        }
+    }
+
+    // Filter jumlah jamaah
+    if (!empty($filters['jumlah_jamaah'])) {
+        switch ($filters['jumlah_jamaah']) {
+            case 'kosong':
+                $query->where('jamaah_terdaftar', 0);
+                break;
+            case '1-10':
+                $query->whereBetween('jamaah_terdaftar', [1, 10]);
+                break;
+            case '11-20':
+                $query->whereBetween('jamaah_terdaftar', [11, 20]);
+                break;
+            case 'gt20':
+                $query->where('jamaah_terdaftar', '>', 20);
+                break;
+        }
+    }
+
+    return $query->orderBy('tanggal_keberangkatan', 'desc')->paginate(10);
+}
+
+public function getFilterOptions()
+{
+    return [
+        'produkPaketList' => $this->getProdukPaketDistinct(),
+        'statusPerjalananList' => [
+            ''        => 'Semua Perjalanan',
+            'belum'   => 'Belum Selesai',
+            'selesai' => 'Selesai',
+        ],
+        'statusKuotaList' => [
+            ''         => 'Semua Kuota',
+            'tersedia' => 'Tersedia',
+            'penuh'    => 'Penuh',
+        ],
+        'jumlahJamaahList' => [
+            ''     => 'Semua Jumlah',
+            'kosong' => 'Kosong (0)',
+            '1-10'   => '1–10 Jamaah',
+            '11-20'  => '11–20 Jamaah',
+            'gt20'   => '> 20 Jamaah',
+        ],
+    ];
+}
+
+private function getProdukPaketDistinct()
+{
+    $list = ['' => 'Semua Produk'];
+    $produks = Departure::query()
+        ->whereNotNull('produk_paket')
+        ->where('produk_paket', '!=', '')
+        ->distinct()
+        ->orderBy('produk_paket')
+        ->pluck('produk_paket');
+    foreach ($produks as $p) {
+        $list[$p] = $p;
+    }
+    return $list;
+}
 
     public function getById($id)
     {

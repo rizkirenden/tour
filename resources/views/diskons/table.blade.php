@@ -87,7 +87,13 @@
                                 <i class="fas fa-tags text-gray-300 text-3xl"></i>
                             </div>
                             <p class="text-gray-500 font-medium">Belum ada data diskon</p>
-                            <p class="text-gray-400 text-sm mt-1">Klik tombol "Tambah Diskon" untuk menambahkan</p>
+                            <p class="text-gray-400 text-sm mt-1">
+                                @if (request('search') || request('status_kuota') || request('produk') || request('pernah_reset') !== null)
+                                    Tidak ada hasil untuk filter yang dipilih
+                                @else
+                                    Klik tombol "Tambah Diskon" untuk menambahkan
+                                @endif
+                            </p>
                         </div>
                     </td>
                 </tr>

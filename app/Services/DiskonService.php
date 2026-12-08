@@ -10,20 +10,66 @@ use Illuminate\Support\Facades\Auth;
 
 class DiskonService
 {
-    public function getAll(array $filters = [])
-    {
-        $query = Diskon::withCount('riwayats');
+   public function getAll(array $filters = [])
+{
+    $query = Diskon::withCount('riwayats');
 
-        if (!empty($filters['search'])) {
-            $search = $filters['search'];
-            $query->where(function($q) use ($search) {
-                $q->where('nama_diskon', 'like', "%{$search}%")
-                  ->orWhere('berlaku_untuk_produk', 'like', "%{$search}%");
+    // Filter search (LIKE multi-kolom)
+    if (!empty($filters['search'])) {
+        $search = $filters['search'];
+        $query->where(function ($q) use ($search) {
+            $q->where('nama_diskon', 'like', "%{$search}%")
+              ->orWhere('berlaku_untuk_produk', 'like', "%{$search}%");
+        });
+    }
+
+    // Filter status kuota
+    if (!empty($filters['status_kuota'])) {
+        switch ($filters['status_kuota']) {
+            case 'tersedia':
+                // kuota ada & masih sisa
+                $query->whereNotNull('kuota')
+                      ->whereColumn('kuota', '>', 'sudah_digunakan');
+                break;
+            case 'habis':
+                // kuota ada & sudah habis
+                $query->whereNotNull('kuota')
+                      ->whereColumn('kuota', '<=', 'sudah_digunakan');
+                break;
+            case 'unlimited':
+                // kuota null
+                $query->whereNull('kuota');
+                break;
+        }
+    }
+
+    // Filter produk
+    if (!empty($filters['produk'])) {
+        if ($filters['produk'] === 'semua') {
+            // Produk = null / '' → berlaku untuk semua produk
+            $query->where(function ($q) {
+                $q->whereNull('berlaku_untuk_produk')
+                  ->orWhere('berlaku_untuk_produk', '');
+            });
+        } else {
+            $query->where('berlaku_untuk_produk', $filters['produk']);
+        }
+    }
+
+    // Filter pernah reset
+    if (isset($filters['pernah_reset']) && $filters['pernah_reset'] !== '') {
+        if ((string) $filters['pernah_reset'] === '1') {
+            $query->where('reset_count', '>', 0);
+        } else {
+            $query->where(function ($q) {
+                $q->where('reset_count', 0)
+                  ->orWhereNull('reset_count');
             });
         }
-
-        return $query->orderBy('created_at', 'desc')->paginate(10);
     }
+
+    return $query->orderBy('created_at', 'desc')->paginate(10);
+}
 
     public function getById($id)
     {

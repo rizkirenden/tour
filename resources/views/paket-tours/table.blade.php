@@ -64,8 +64,13 @@
                                 <i class="fas fa-route text-gray-300 text-3xl"></i>
                             </div>
                             <p class="text-gray-500 font-medium">Belum ada data paket umroh plus</p>
-                            <p class="text-gray-400 text-sm mt-1">Klik tombol "Tambah Paket Umroh Plus" untuk
-                                menambahkan</p>
+                            <p class="text-gray-400 text-sm mt-1">
+                                @if (request('search') || request('negara') || request('durasi'))
+                                    Tidak ada hasil untuk filter yang dipilih
+                                @else
+                                    Klik tombol "Tambah Paket Umroh Plus" untuk menambahkan
+                                @endif
+                            </p>
                         </div>
                     </td>
                 </tr>

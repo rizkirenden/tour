@@ -33,70 +33,77 @@
         </div>
 
         <div class="p-6">
-            <div class="flex gap-3 mb-4 flex-wrap">
-                <div class="relative flex-1 max-w-xs">
-                    <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
-                    <input type="text" id="search" placeholder="Cari produk..."
-                        class="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm">
-                </div>
-                <select id="filter_bulan"
-                    class="px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm">
-                    <option value="">Semua Bulan</option>
-                    @for ($b = 1; $b <= 12; $b++)
-                        <option value="{{ $b }}">{{ \Carbon\Carbon::create()->month($b)->translatedFormat('F') }}
-                        </option>
-                    @endfor
-                </select>
-                <select id="filter_tahun"
-                    class="px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm">
-                    <option value="">Semua Tahun</option>
-                    @for ($y = date('Y'); $y <= date('Y') + 5; $y++)
-                        <option value="{{ $y }}">{{ $y }}</option>
-                    @endfor
-                </select>
-                <button onclick="applyFilter()"
-                    class="px-4 py-2 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 transition text-sm font-medium">
-                    <i class="fas fa-search mr-2"></i> Cari
-                </button>
-                <button onclick="resetFilter()"
-                    class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition text-sm font-medium">
-                    <i class="fas fa-undo mr-2"></i> Reset
-                </button>
+            {{-- Filter --}}
+            <div class="flex flex-wrap items-center gap-3 mb-4">
+                <form action="{{ route('master.produk.index') }}" method="GET" class="flex flex-wrap items-center gap-3">
+                    <div class="relative">
+                        <input type="text" name="search" value="{{ request('search') }}"
+                            class="pl-10 pr-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm w-64"
+                            placeholder="Cari produk...">
+                        <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                    </div>
+
+                    <select name="kategori"
+                        class="px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm">
+                        <option value="">Semua Kategori</option>
+                        @foreach ($kategoriList as $kategori)
+                            <option value="{{ $kategori }}" {{ request('kategori') == $kategori ? 'selected' : '' }}>
+                                {{ $kategori }}
+                            </option>
+                        @endforeach
+                    </select>
+
+                    <select name="bulan_keberangkatan"
+                        class="px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm">
+                        <option value="">Semua Bulan</option>
+                        @for ($b = 1; $b <= 12; $b++)
+                            <option value="{{ $b }}"
+                                {{ request('bulan_keberangkatan') == $b ? 'selected' : '' }}>
+                                {{ \Carbon\Carbon::create()->month($b)->translatedFormat('F') }}
+                            </option>
+                        @endfor
+                    </select>
+
+                    <select name="tahun_keberangkatan"
+                        class="px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm">
+                        <option value="">Semua Tahun</option>
+                        @for ($y = date('Y'); $y <= date('Y') + 5; $y++)
+                            <option value="{{ $y }}"
+                                {{ request('tahun_keberangkatan') == $y ? 'selected' : '' }}>
+                                {{ $y }}
+                            </option>
+                        @endfor
+                    </select>
+
+                    <select name="include_tur"
+                        class="px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 text-sm">
+                        @foreach ($includeTurList as $key => $label)
+                            <option value="{{ $key }}"
+                                {{ request('include_tur') === (string) $key ? 'selected' : '' }}>
+                                {{ $label }}
+                            </option>
+                        @endforeach
+                    </select>
+
+                    <button type="submit"
+                        class="px-4 py-2 bg-yellow-500 text-white rounded-xl hover:bg-yellow-600 transition text-sm">
+                        <i class="fas fa-filter mr-2"></i> Filter
+                    </button>
+
+                    @if (request('search') ||
+                            request('kategori') ||
+                            request('bulan_keberangkatan') ||
+                            request('tahun_keberangkatan') ||
+                            request('include_tur') !== null)
+                        <a href="{{ route('master.produk.index') }}" class="text-sm text-gray-500 hover:text-gray-700">
+                            <i class="fas fa-times mr-1"></i> Reset
+                        </a>
+                    @endif
+                </form>
             </div>
 
-            <div id="table-container">
-                @include('produk-pakets.table')
-            </div>
+            {{-- Table --}}
+            @include('produk-pakets.table')
         </div>
     </div>
 @endsection
-
-@push('scripts')
-    <script>
-        function applyFilter() {
-            const search = document.getElementById('search').value;
-            const bulan = document.getElementById('filter_bulan').value;
-            const tahun = document.getElementById('filter_tahun').value;
-            fetch(
-                    `{{ route('master.produk.index') }}?search=${search}&bulan_keberangkatan=${bulan}&tahun_keberangkatan=${tahun}&ajax=true`)
-                .then(response => response.text())
-                .then(html => document.getElementById('table-container').innerHTML = html);
-        }
-
-        function resetFilter() {
-            document.getElementById('search').value = '';
-            document.getElementById('filter_bulan').value = '';
-            document.getElementById('filter_tahun').value = '';
-            applyFilter();
-        }
-
-        let timeout = null;
-        document.getElementById('search').addEventListener('keyup', function() {
-            clearTimeout(timeout);
-            timeout = setTimeout(applyFilter, 400);
-        });
-
-        document.getElementById('filter_bulan').addEventListener('change', applyFilter);
-        document.getElementById('filter_tahun').addEventListener('change', applyFilter);
-    </script>
-@endpush
